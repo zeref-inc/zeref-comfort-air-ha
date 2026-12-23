@@ -1,3 +1,11 @@
+## Zeref Comfort Air 0.4.0
+
+- RU · Масштаб по данным, оси, жесты, выбор дат, сравнение дней, годовая история, оценка покрытия и ночные отчёты в CSV и JSON.
+- PL · Automatyczna skala, osie, gesty, wybór dat, porównanie dni, historia roczna, pokrycie danych i raporty nocne w CSV i JSON.
+- EN · Data-aware axes, pinch zoom, date filters, day comparison, yearly history, coverage and night reports in CSV and JSON.
+
+HA Recorder · Сравнение комнат и активность техники / Porównanie pomieszczeń i aktywność urządzeń / Room comparison and equipment activity.
+
 ## Zeref Comfort Air 0.3.1
 
 - RU · Разделы объединены в группы, на телефоне доступно единое меню. Исправлены отступы, даты и масштаб графика истории.

@@ -9,7 +9,7 @@ from .control import Controller, KEY, alerts, control, ws
 DOMAIN = "zeref_comfort_air"
 PANEL = "zeref-comfort-air"
 ICON = "/zeref-assets/icon.js"
-ICON_URL = ICON + "?v=0.3.1"
+ICON_URL = ICON + "?v=0.4.0"
 MODULE = "/zeref-assets/panel.js"
 
 
@@ -36,7 +36,7 @@ async def async_setup_entry(hass, entry):
         webcomponent_name="zeref-air-panel",
         sidebar_title="Zeref Comfort Air",
         sidebar_icon="zeref:comfort-air",
-        module_url=MODULE + "?v=0.3.1",
+        module_url=MODULE + "?v=0.4.0",
         embed_iframe=False,
         require_admin=False,
     )

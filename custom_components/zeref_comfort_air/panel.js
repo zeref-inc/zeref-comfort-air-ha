@@ -46,9 +46,9 @@ function navigation99(main,make,i,page,go){
 }
 
 const measures=[3,4,5,10,11,8,9,0,6,7,13,14,42],units=['ppm','µg/m³','µg/m³','°C','%','','','/ 100','µg/m³','µg/m³','lx','UV','%']
-function file98(name,body){
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+body],{type:'text/csv;charset=utf-8'}))
- a.download='zeref-'+name+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+function file98(name,body,ext="csv"){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ext==='json'?body:'\ufeff'+body],{type:ext==='json'?'application/json':'text/csv;charset=utf-8'}))
+ a.download='zeref-'+name+'.'+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 function trend98(list){
  const ok=list.filter(p=>Number.isFinite(p[1])&&p[1]>0),last=ok.at(-1)
@@ -61,8 +61,10 @@ function trend98(list){
   rate=seq.reduce((s,p,i)=>s+(x[i]-mx)*p[1],0)/x.reduce((s,n)=>s+(n-mx)**2,0)
  }
  let vent,events=[]
- for(let j=3;j<ok.length;j++){
-  const a=ok[j-3],b=ok[j],delta=a[1]-b[1]
+ const byTime=new Map(ok.map(p=>[p[0],p]))
+ for(const b of ok){
+  const a=byTime.get(b[0]-900);if(!a)continue
+  const delta=a[1]-b[1]
   if(b[0]-a[0]===900&&delta>=100&&delta>=a[1]*.1){
    vent=[b[0],delta,Math.round(100*delta/a[1]),a[1],b[1]]
    if(!events.length||b[0]-events.at(-1)[0]>=900)events.push(b)
@@ -70,10 +72,10 @@ function trend98(list){
  }
  return {last,rate,vent,events}
 }
-function analytics98(root,make,t,lang,source,night,quiet){
+function analytics98(root,make,t,lang,source,night,quiet,options={}){
  const locale=['ru-RU','pl-PL','en-GB'][lang],fmt=v=>Number.isFinite(v)?v.toLocaleString(locale,{maximumFractionDigits:1}):'—'
  const date=v=>new Date(v*1000).toLocaleString(locale,{timeZone:'Europe/Warsaw',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})
- const line=(parent,n,v)=>{if(String(v).startsWith('—')&&!/[0-9]/.test(v))v='—';const row=make(parent,'div','','sysItem');make(row,'span',n);return make(row,'strong',v)}
+ const line=(parent,n,v)=>{if(v==="— / 100")v="—";if(String(v).startsWith('—')&&!/[0-9]/.test(v))v='—';const row=make(parent,'div','','sysItem');make(row,'span',n);return make(row,'strong',v)}
  const card=make(root,'ha-card','','ac98'),bar=make(card,'div','','bar98'),metric=make(bar,'select')
  metric.ariaLabel=t('Показатель','Parametr','Metric')
  measures.forEach((k,i)=>make(metric,'option',rows[k][lang+2]).value=i)
@@ -82,23 +84,76 @@ function analytics98(root,make,t,lang,source,night,quiet){
  make(pair,'option',pair.ariaLabel+'…').value=0
  measures.forEach((k,i)=>make(pair,'option',rows[k][lang+2]).value=i+1)
  const range=make(bar,'select');range.ariaLabel=t('Период','Okres','Range')
- for(const n of night?[24,168,720]:[1,6,24,168,720])make(range,'option',n<24?n+t(' ч',' godz.',' h'):n/24+t(' дн.',' dni',' d')).value=n
+ for(const n of night?[24,168,720]:[1,6,24,168,720,8760])make(range,'option',n<24?n+t(' ч',' godz.',' h'):n/24+t(' дн.',' dni',' d')).value=n
  range.value=night?'168':'24'
  const reload=make(bar,'button',t('Обновить','Odśwież','Refresh')),csv=make(bar,'button','CSV')
+ const json=make(bar,'button','JSON')
+ const extras=make(card,'details','','filters100')
+ make(extras,'summary',t('Даты, сравнение и слои','Daty, porównanie i warstwy','Dates, comparison and layers'))
+ const tools=make(extras,'div','','bar98')
+ const field=(title,type)=>{const label=make(tools,'label',title),e=make(label,type==='select'?'select':'input');if(type!=='select')e.type=type;return e}
+ const left=field(t('С','Od','From'),'datetime-local'),right=field(t('До','Do','To'),'datetime-local')
+ const compare=field(t('Сравнение','Porównanie','Comparison'),'select')
+ for(const [id,title] of [['',t('Без сравнения','Bez porównania','None')],['day',t('Сегодня и вчера','Dzisiaj i wczoraj','Today vs yesterday')],...options.rooms||[]])make(compare,'option',title).value=id
+ const device=options.devices?.length?field(t('Работа техники','Praca urządzeń','Equipment activity'),'select'):null
+ if(device)for(const [id,name] of [['','—'],...options.devices])make(device,'option',name).value=id
+ const apply=make(tools,'button',t('Применить','Zastosuj','Apply')),clear=make(tools,'button',t('Сбросить','Wyczyść','Clear'))
+ make(extras,'p',t('Даты по часам браузера в пределах выбранного периода. Ночные отчёты по Варшаве.','Daty według zegara przeglądarki w wybranym okresie. Noce według czasu Warszawy.','Dates use browser time within the selected period. Nights use Warsaw time.'))
+ let full=[],overlay=[],runs=[],focus=null,lower=0,upper=0,cutover=0,stepArchive=0,warning='',mode='',equipment=''
+ const exportJSON=(name,obj)=>file98(name,JSON.stringify(obj,null,2),'json')
+ const bounds=()=>{const l=left.value?Date.parse(left.value)/1000:lower,r=right.value?Date.parse(right.value)/1000:upper;return [Math.max(lower,l),Math.min(upper,r)]}
+ const clip=()=>{let [l,r]=bounds();if(focus)[l,r]=focus;return [l,r]}
+ apply.onclick=()=>{focus=null;load()}
+ clear.onclick=()=>{left.value=right.value=compare.value='';if(device)device.value='';focus=null;load()}
+ function zoom(factor,center=.5){
+  const [a,b]=bounds(),[l,r]=clip(),span=Math.min(b-a,Math.max(step*4,(r-l)*factor))
+  const from=Math.max(a,Math.min(b-span,l+(r-l-span)*center))
+  focus=[from,from+span];render()
+ }
  const status=make(card,'div','','hint'),plot=make(card,'div'),below=make(root,'div','','grid98')
  let records=[],recent=[],step=300,serial=0,end=0
  function render(){
   plot.replaceChildren();below.replaceChildren()
+  const [fromTime,toTime]=clip()
+  records=full.filter(p=>p[0]>=fromTime&&p[0]<=toTime)
+  json.disabled=csv.disabled=!records.length
+  if(!(toTime>fromTime)){status.textContent=t('Проверь даты и период','Sprawdź daty i zakres','Check dates and range');return}
   const k=+metric.value+1,unit=units[k-1],a=records.filter(p=>Number.isFinite(p[k])),y=a.map(p=>p[k])
-  const mean=v=>v.length?v.reduce((s,x)=>s+x,0)/v.length:null
+  const duration=p=>p[0]<cutover?stepArchive:step
+  const coverage=Math.min(100,100*a.reduce((sum,p)=>sum+Math.min(duration(p),toTime-p[0]),0)/(toTime-fromTime))
+  status.textContent=warning+date(fromTime)+' – '+date(toTime)+' · '+(step<60?step+' s':step/60+' min')+' · '+a.length+t(' интервалов',' przedziałów',' intervals')+' · '+t('Покрытие','Pokrycie','Coverage')+' '+fmt(coverage)+' %'
+  if(stepArchive>step)status.textContent+=' · '+t('Архив','Archiwum','Archive')+' '+stepArchive/60+' min'
+  const weighted=(rows,j)=>{
+   let total=0,time=0
+   for(const p of rows)if(Number.isFinite(p[j])){const w=Math.min(duration(p),toTime-p[0]);total+=w*p[j];time+=w}
+   return time?total/time:null
+  }
   const val=v=>fmt(v)+' '+unit
   if(!a.length)make(plot,'p',t('Пока нет измерений','Brak pomiarów','No samples yet'))
   else{
-   const lo=Math.min(...y),hi=Math.max(...y),start=Math.max(end-range.value*3600,Math.min(records[0][0],end-step*4))
-   const canvas=make(plot,'canvas');canvas.width=1600;canvas.height=360;canvas.style.width='100%';canvas.style.height='175px'
-   const c=canvas.getContext('2d');c.scale(2,2);c.strokeStyle=getComputedStyle(card).color;c.globalAlpha=.12
+   const second=+pair.value,b=second?records.filter(p=>Number.isFinite(p[second])):[],other=b.map(p=>p[second])
+   const ref=overlay.filter(p=>Number.isFinite(p[k])&&p[0]>=fromTime&&p[0]<=toTime)
+   const all=[...a,...ref,...b],values=y.concat(ref.map(p=>p[k]))
+   const lo=Math.min(...values),hi=Math.max(...values),low=Math.min(...other),high=Math.max(...other)
+   const start=focus?fromTime:Math.max(fromTime,Math.min(...all.map(p=>p[0]))-step*.5)
+   const stop=focus?toTime:Math.min(toTime,Math.max(...all.map(p=>p[0]))+step*.5)
+   const span=Math.max(1,stop-start)
+   const controls=make(plot,'div','','bar98')
+   make(controls,'strong',unit||metric.selectedOptions[0].textContent)
+   for(const [s,f] of [['−',2],['+',.5],['↺',0]]){
+    const btn=make(controls,'button',s)
+    btn.ariaLabel=f===2?t('Отдалить','Oddal','Zoom out'):f?t('Приблизить','Przybliż','Zoom in'):t('Весь период','Cały okres','Full range')
+    btn.onclick=()=>{focus=[start,stop];if(f)zoom(f);else{focus=null;render()}}
+   }
+   const frame=make(plot,'div','','chart100'),axis=make(frame,'div'),canvas=make(frame,'canvas'),axis2=make(frame,'div')
+   const ticks=(box,l,h)=>{for(let j=0;j<=4;j++)make(box,'span',l===h&&j!==2?'':fmt(h-(h-l)*j/4))}
+   ticks(axis,lo,hi);if(other.length)ticks(axis2,low,high)
+   canvas.width=1600;canvas.height=420
+   const c=canvas.getContext('2d');c.scale(2,2);c.strokeStyle=getComputedStyle(card).color;c.globalAlpha=.14
    for(let j=0;j<=4;j++){c.beginPath();c.moveTo(0,10+j*40);c.lineTo(800,10+j*40);c.stroke()}
-   const xPos=p=>5+790*(p[0]-start)/(end-start)
+   const xPos=p=>5+790*(p[0]-start)/span
+   const times=make(plot,'div','','times100')
+   for(const j of [0,.5,1])make(times,'span',date(start+span*j))
    const scale=(v,min,max)=>max===min?90:170-160*(v-min)/(max-min)
    const zones={1:[800,1000],2:[15,20],5:[40,60]}
    if(zones[k]&&hi>lo){
@@ -108,28 +163,49 @@ function analytics98(root,make,t,lang,source,night,quiet){
      const z=Math.min(170,Math.max(10,scale(v,lo,hi)));c.fillStyle=col;c.globalAlpha=.12;c.fillRect(0,top,800,z-top);top=z
     }
    }
-   for(const p of records)if(p[13]>0){c.fillStyle='#8854ce';c.globalAlpha=.55;c.fillRect(xPos(p),174,790*step/(end-start),5)}
+   for(const p of records)if(p[13]>0){c.fillStyle='#8854ce';c.globalAlpha=.55;c.fillRect(xPos(p),174,790*duration(p)/span,5)}
    const drawSeries=(points,j,min,max,color)=>{
     c.globalAlpha=1;c.lineWidth=2.6;c.strokeStyle=color;c.fillStyle=color
     let prev
     for(const p of points){
      const x=xPos(p),z=scale(p[j],min,max)
-     if(prev&&p[0]-prev[0]<=step*1.1){c.beginPath();c.moveTo(prev[1],prev[2]);c.lineTo(x,z);c.stroke()}
+     if(prev&&p[0]-prev[0]<=duration(p)*1.1){c.beginPath();c.moveTo(prev[1],prev[2]);c.lineTo(x,z);c.stroke()}
      c.beginPath();c.arc(x,z,points.length>400?1:2.4,0,Math.PI*2);c.fill();prev=[p[0],x,z]
     }
    }
    drawSeries(a,k,lo,hi,getComputedStyle(csv).color)
-   const second=Number(pair.value),b=records.filter(p=>Number.isFinite(p[second])),other=b.map(p=>p[second])
+   if(mode){
+    drawSeries(ref,k,lo,hi,'#9666d5')
+    make(plot,'p','● '+compare.selectedOptions[0].textContent+(ref.length?'':' · '+t('Нет данных','Brak danych','No data'))).style.color='#9666d5'
+   }
+   if(equipment){
+    c.globalAlpha=1;c.fillStyle='#199885'
+    for(const [l,r] of runs)if(r>start&&l<stop)c.fillRect(xPos([l]),188,790*(r-l)/span,7)
+    make(plot,'p',t('Бирюзовая полоса · включено','Turkusowy pasek · włączone','Teal strip · enabled')+' · '+device.selectedOptions[0].textContent)
+   }
    if(second&&b.length)drawSeries(b,second,Math.min(...other),Math.max(...other),'#ed8d27')
    for(const v of trend98(records).events||[]){c.fillStyle='#009688';c.fillRect(xPos(v),3,4,8)}
    make(plot,'p',t('Фиолетовый внизу — присутствие. Зелёные отметки — резкое снижение CO₂.','Fiolet na dole oznacza obecność. Zielone znaczniki to spadek CO₂.','Purple below marks presence. Green ticks mark CO₂ drops.')+(second?t(' Оранжевая линия со своей шкалой.',' Pomarańczowa linia ma osobną skalę.',' Orange uses an independent scale.'):''))
    if(zones[k])make(plot,'p',t('Границы цветовых зон','Granice stref','Zone boundaries')+' · '+zones[k].join(' / ')+' '+unit)
-   const point=line(plot,date(start),date(end))
-   const pick=x=>{const target=start+(end-start)*x;const p=a.reduce((b,p)=>Math.abs(p[0]-target)<Math.abs(b[0]-target)?p:b);point.previousElementSibling.textContent=date(p[0]);point.textContent=val(p[k])+(second?' · '+fmt(p[second])+' '+units[second-1]:'')}
-   canvas.onpointermove=e=>pick(e.offsetX/canvas.clientWidth);canvas.onclick=canvas.onpointermove
-   line(plot,t('Мин. / среднее / макс.','Min. / średnia / maks.','Min / mean / max'),[lo,mean(y),hi].map(fmt).join(' / ')+' '+unit)
+   const point=line(plot,date(start),date(stop))
+   const pick=x=>{const target=start+span*x;const p=a.reduce((b,p)=>Math.abs(p[0]-target)<Math.abs(b[0]-target)?p:b);point.previousElementSibling.textContent=date(p[0]);point.textContent=val(p[k])+(second?' · '+fmt(p[second])+' '+units[second-1]:'')
+    if(ref.length){
+     const q=ref.reduce((best,row)=>Math.abs(row[0]-p[0])<Math.abs(best[0]-p[0])?row:best)
+     if(Math.abs(q[0]-p[0])<=step)point.textContent+=' · '+compare.selectedOptions[0].textContent+' '+val(q[k])
+    }
+   }
+   const touch=new Map()
+   const pos=e=>Math.min(1,Math.max(0,(e.clientX-canvas.getBoundingClientRect().left)/canvas.clientWidth))
+   let pinch=0
+   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);touch.set(e.pointerId,pos(e));pick(pos(e));if(touch.size===2)pinch=Math.abs([...touch.values()][0]-[...touch.values()][1])}
+   canvas.onpointermove=e=>{if(touch.has(e.pointerId))touch.set(e.pointerId,pos(e));if(touch.size<2)pick(pos(e))}
+   canvas.onpointerup=e=>{const [u,v]=touch.values();touch.delete(e.pointerId);if(pinch&&Math.abs(u-v)>.03){focus=[start,stop];zoom(pinch/Math.abs(u-v),(u+v)/2);pinch=0}}
+   canvas.onpointercancel=()=>{pinch=0;touch.clear()}
+   pick(1)
+   line(plot,t('Мин. / среднее / макс.','Min. / średnia / maks.','Min / mean / max'),[Math.min(...y),weighted(a,k),Math.max(...y)].map(fmt).join(' / ')+' '+unit)
   }
   csv.disabled=!records.length
+  json.onclick=()=>exportJSON('air',{fromTime,toTime,step,legacyStep:stepArchive,columns:['unix_s','CO2_ppm','PM25','PM10','T_C','RH_pct','VOC','NOx','Zeref','PM1','PM4','lx','UV','presence_pct'],records,comparison:mode,aligned:overlay.filter(p=>p[0]>=fromTime&&p[0]<=toTime),equipment,enabled:runs.filter(([l,r])=>l<toTime&&r>fromTime).map(([l,r])=>[Math.max(l,fromTime),Math.min(r,toTime)])})
   csv.onclick=()=>file98('air','UTC,CO2_ppm,PM25_ug_m3,PM10_ug_m3,T_C,RH_pct,VOC,NOx,Zeref,PM1,PM4,lx,UV,presence_pct\n'+records.map(p=>[new Date(p[0]*1000).toISOString(),...p.slice(1).map(v=>Number.isFinite(v)?+v.toFixed(2):'')].join(',')).join('\n'))
   const info=(title)=>{const box=make(below,'ha-card','','ac98');make(box,'h3',title);return box}
   if(night){
@@ -144,19 +220,26 @@ function analytics98(root,make,t,lang,source,night,quiet){
    }
    const report=info(t('Ночной отчёт','Raport nocny','Night report')+' · '+from+' – '+to),out=[]
    report.classList.add("intro99")
+   make(report,'p',t('Скрыты ночи с менее чем двумя интервалами по каждому показателю.','Ukryto noce z mniej niż dwoma przedziałami dla każdego parametru.','Nights with fewer than two intervals for every metric are hidden.'))
    make(report,'p',t('Средние за доступные интервалы. Дата начала ночи, Варшава.','Średnie z dostępnych przedziałów. Data początku nocy, Warszawa.','Available interval means. Night start date, Warsaw.'))
    for(const [key,pts] of [...nights].reverse()){
     const data=j=>pts.map(p=>p[j]).filter(Number.isFinite),co=data(1)
-    const stats=[mean(co),co.length?Math.max(...co):null,mean(data(2)),mean(data(4)),mean(data(5)),co.filter(x=>x>=1000).length*step/60,co.length*step/60,mean(data(11)),mean(data(8)),trend98(pts).events?.length||0]
+    if(Math.max(...[1,2,4,5,8,11].map(j=>data(j).length))<2)continue
+    const minutes=pred=>pts.reduce((sum,p)=>sum+(Number.isFinite(p[1])&&pred(p[1])?Math.min(duration(p),toTime-p[0]):0),0)/60
+    const stats=[weighted(pts,1),co.length?Math.max(...co):null,weighted(pts,2),weighted(pts,4),weighted(pts,5),minutes(x=>x>=1000),minutes(()=>true),weighted(pts,11),weighted(pts,8),step<=300?(trend98(pts).events?.length||0):null]
     out.push([key,...stats.map(x=>x===null?'':+x.toFixed(2))])
     const box=info(new Date(key+'T12:00:00Z').toLocaleDateString(locale,{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Warsaw'}))
+    const mins=s=>Number(s.slice(0,2))*60+Number(s.slice(3))
+    const total=(mins(to)-mins(from)+1440)%1440||1440
+    line(box,t('Покрытие CO₂','Pokrycie CO₂','CO₂ coverage'),fmt(Math.min(100,stats[6]*100/total))+' %')
     line(box,t('Средний / пик CO₂','Średnie / maks. CO₂','Mean / peak CO₂'),fmt(stats[0])+' / '+fmt(stats[1])+' ppm')
     line(box,t('Освещённость','Oświetlenie','Illuminance'),fmt(stats[7])+' lx')
     line(box,'Zeref',fmt(stats[8])+' / 100')
     if(step<=300)line(box,t('Снижения CO₂','Spadki CO₂','CO₂ drops'),stats[9])
     line(box,'PM2.5',fmt(stats[2])+' µg/m³');line(box,t('Температура','Temperatura','Temperature'),fmt(stats[3])+' °C');line(box,t('Влажность','Wilgotność','Humidity'),fmt(stats[4])+' %')
-    line(box,t('CO₂ ≥ 1000 / измерено, мин','CO₂ ≥ 1000 / pomiar, min','CO₂ ≥ 1000 / sampled, min'),co.length?stats[5]+' / '+stats[6]:'—')
+    line(box,t('CO₂ ≥ 1000 / измерено, мин','CO₂ ≥ 1000 / pomiar, min','CO₂ ≥ 1000 / sampled, min'),co.length?fmt(stats[5])+' / '+fmt(stats[6]):'—')
    }
+   if(out.length)make(report,'button',t('Ночи · JSON','Noce · JSON','Nights · JSON')).onclick=()=>exportJSON('night',{from,to,zone:'Europe/Warsaw',columns:'date,CO2_mean,CO2_max,PM25,T_C,RH_pct,above_1000_min,sampled_min,lux,mean_score,CO2_drops_15m'.split(','),rows:out})
    if(!out.length)make(report,'p',t('Нет ночных данных','Brak danych nocnych','No night data'))
    else make(report,'button',t('Ночи · CSV','Noce · CSV','Nights · CSV')).onclick=()=>file98('night','date,CO2_mean,CO2_max,PM25,T_C,RH_pct,above_1000_min,sampled_min,lux,mean_score,CO2_drops_15m\n'+out.join('\n'))
    return
@@ -180,21 +263,57 @@ function analytics98(root,make,t,lang,source,night,quiet){
   make(air,'p',t('Ищем снижение CO₂ за 15 минут на 10% и 100 ppm за последние сутки. Причина неизвестна.','Szukamy spadku CO₂ o 10% i 100 ppm w 15 minut w ostatniej dobie. Przyczyna nieznana.','Looks for a 10% and 100 ppm CO₂ drop in 15 minutes within 24 h. Cause unknown.'))
  }
  async function load(){
-  const n=++serial,h=+range.value;end=0;csv.disabled=true;plot.replaceChildren();below.replaceChildren();status.textContent=t('Загрузка…','Ładowanie…','Loading…')
+  const n=++serial,h=+range.value;end=0;json.disabled=csv.disabled=true;plot.replaceChildren();below.replaceChildren();status.textContent=t('Загрузка…','Ładowanie…','Loading…')
   try{
-   const res=await source(h,()=>n===serial&&root.isConnected)
-   if(n!==serial)return
-   end=res.now;step=res.step||300;records=res.list.filter(p=>p[0]>=end-h*3600&&p[0]<=end);recent=res.recent||res.list
-   status.textContent=(res.warning?t('Проверь Flash. ','Sprawdź pamięć. ','Check storage. '):'')+date(end)+' · '+(step===30?'30 s':step/60+' min')+' · '+records.length+t(' интервалов',' przedziałów',' intervals')
+   const active=()=>n===serial&&root.isConnected
+   mode=compare.value;equipment=device?.value||'';focus=null
+   const count=mode==='day'?72:h
+   const res=await source(count,active)
+   if(!active())return
+   end=res.now;step=res.step;recent=res.recent||res.list
+   lower=end-h*3600;upper=end;full=res.list;overlay=[];runs=[]
+   warning=res.warning?t('Проверь Flash. ','Sprawdź pamięć. ','Check storage. '):''
+   cutover=res.first||0;stepArchive=res.legacy||0
+   if(mode==='day'){
+    const midnight=new Date(end*1000);midnight.setHours(0,0,0,0);lower=+midnight/1000
+    const prev=new Date(midnight);prev.setDate(prev.getDate()-1)
+    overlay=full.filter(p=>p[0]>=+prev/1000&&p[0]<lower).map(p=>{const d=new Date(p[0]*1000);d.setDate(d.getDate()+1);return [+d/1000,...p.slice(1)]})
+   }else if(mode){
+    try{overlay=(await options.other(mode,count,active)).list}catch{warning+=t('Нет данных комнаты. ','Brak danych pokoju. ','Room unavailable. ')}
+   }
+   if(equipment)try{runs=await options.runs(equipment,lower,upper)}catch{warning+=t('История техники недоступна. ','Brak historii urządzenia. ','Equipment history unavailable. ')}
+   if(!active())return
    render()
   }catch{if(n===serial)status.textContent=t('История недоступна. Проверь время и источник данных.','Historia niedostępna. Sprawdź czas i źródło danych.','History unavailable. Check clock and data source.')}
  }
- range.onchange=reload.onclick=load;pair.onchange=metric.onchange=()=>{if(end)render()};load()
+ range.onchange=()=>{left.value=right.value=compare.value='';load()};reload.onclick=load;pair.onchange=metric.onchange=()=>{if(end)render()};load()
+}
+function options100(view,m){
+ const h=view.h
+ return {
+  rooms:[...(view.rooms||[])].filter(([id])=>id!==m['Zeref UI language']),
+  devices:Object.entries(h.states).filter(([id])=>/^(fan|humidifier|switch|climate)\./.test(id)).map(([id,e])=>[id,e.attributes.friendly_name||id]),
+  other(id,hours,active){
+   const c=document.createElement('zeref-air-view');c.registry=view.registry;c.cfg={language_entity:id};c.h=h
+   if(!c.find())throw Error()
+   return recorder98(h,c.map,hours,active)
+  },
+  async runs(id,l,r){
+   const [history]=await h.callApi('GET','history/period/'+new Date(l*1000).toISOString()+'?minimal_response&no_attributes&filter_entity_id='+encodeURIComponent(id))
+   if(!history?.length)throw Error()
+   const out=[]
+   for(let j=0;j<history.length;j++){
+    const a=history[j],b=history[j+1]
+    if(!['off','unavailable','unknown','idle'].includes(a.state))out.push([Math.max(l,Date.parse(a.last_changed)/1000),b?Date.parse(b.last_changed)/1000:r])
+   }
+   return out
+  }
+ }
 }
 async function recorder98(h,m,hours,active){
  const now=Math.floor(Date.now()/1000),ids=measures.map(n=>n===42?m["sensor/Zeref Occupancy ratio"]:m[rows[n][4]])
  const read=async(big,count)=>{
-  const result=await h.callWS({type:'recorder/statistics_during_period',statistic_ids:ids.filter(Boolean),period:big?'hour':'5minute',types:['mean'],start_time:new Date((now-count*3600)*1000).toISOString(),end_time:new Date(now*1000).toISOString(),units:{temperature:'°C'}})
+  const result=await h.callWS({type:'recorder/statistics_during_period',statistic_ids:ids.filter(Boolean),period:count>720?'day':big?'hour':'5minute',types:['mean'],start_time:new Date((now-count*3600)*1000).toISOString(),end_time:new Date(now*1000).toISOString(),units:{temperature:'°C'}})
   const map=new Map()
   ids.forEach((id,j)=>{for(const r of result[id]||[]){
    if(!Number.isFinite(r.mean))continue
@@ -223,7 +342,7 @@ async function recorder98(h,m,hours,active){
    if(buckets.size)return {now,recent,step:30,list:[...buckets.values()].sort((a,b)=>a[0]-b[0])}
   }catch{}
  }
- const step=hours<=24?300:hours===168?1800:7200
+ const step=hours<=24?300:hours<=168?1800:hours<=720?3600:86400
  if(hours<=24)return {list:recent,now,recent,step}
  const bins=new Map()
  for(const p of await read(hours>168,hours)){
@@ -477,6 +596,17 @@ nav .active{color:var(--accent);border-color:currentColor}
 .maintenance .sysItem strong{max-width:60%}
 .ac98{display:block;min-width:0;padding:14px 0;margin:0 0 14px;overflow-wrap:anywhere}
 .ac98 p,.ac98 .hint{color:var(--muted);margin:10px 16px}.ac98 select{display:block;width:calc(100% - 32px);max-width:100%;margin:8px 16px;min-width:0}
+.filters100{margin:8px 16px 14px}.filters100 summary{cursor:pointer;color:var(--accent);font-weight:500;padding:8px 0}
+.filters100 .bar98{margin:8px 0}.filters100 label{flex:1 1 165px;min-width:0;font-size:13px;overflow:hidden}
+.filters100 input,.filters100 select{display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:6px 0;padding:9px;font:inherit;color:inherit;background:var(--secondary-background-color,#efefef);border:0;border-radius:9px}
+.ac98 .bar98 select{min-width:0;max-width:100%}
+.chart100{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;margin:0 12px}
+.chart100 canvas{width:100%;height:210px;touch-action:none;min-width:0}
+.chart100>div{display:flex;flex-direction:column;justify-content:space-between;font-size:11px;text-align:right;padding:2px 0 32px}
+.chart100>div:last-child{color:#c57117}
+.times100{display:flex;justify-content:space-between;gap:4px;margin:0 16px 12px;font-size:11px}
+.times100 span:nth-child(2){text-align:center}.times100 span:last-child{text-align:right}
+@media(max-width:550px){.times100 span:nth-child(2){display:none}}
 .bar98{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 16px 12px}.bar98 select{flex:1 1 124px;width:auto;margin:0}
 .ac98 button,.bar98 button,.save98{border-radius:12px;padding:8px 14px;min-height:42px;background:var(--secondary-background-color,#eef3f6);color:var(--accent);white-space:normal}
 .ac98>button{margin:8px 16px}.grid98{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:0 14px}
@@ -555,7 +685,7 @@ class Zeref extends HTMLElement{
   const langs=Object.keys(states).filter(k=>k.startsWith('select.')&&languages.every(l=>states[k].attributes.options?.includes(l))&&
    (this.cfg.language_entity===k||labels['Zeref UI language'].some(n=>[reg[k]?.original_name,states[k].attributes.friendly_name].some(x=>x?.endsWith(n)))));
   const lang=this.cfg.language_entity||(langs.length===1?langs[0]:null);
-  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.3.1 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
+  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.4.0 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
   const map={'Zeref UI language':lang}, ids=Object.keys(states).filter(k=>device(k)===device(lang));
   for(const [name,names] of Object.entries(labels)){
    const dom=rows.find(x=>x[4]===name)?.[1]||'sensor';
@@ -700,7 +830,7 @@ l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
    })
    navigation99(main,add,i,this.tab,j=>{this.tab=j;this.draw()})
    if(this.tab!==13)add(main,'div',hints[this.tab][i],'hint');const area=add(main,'section'),err=add(main,'div','','bad');err.setAttribute('role','alert');
-   if(this.tab===10||this.tab===11)analytics98(area,add,t,i,(hours,active)=>recorder98(this.h,m,hours,active),this.tab===11,()=>[37,38].map(n=>this.h.states[m[rows[n][4]]]?.state))
+   if(this.tab===10||this.tab===11)analytics98(area,add,t,i,(hours,active)=>recorder98(this.h,m,hours,active),this.tab===11,()=>[37,38].map(n=>this.h.states[m[rows[n][4]]]?.state),options100(this,m))
    if(this.tab===12)climate98(this,area,add,t,m)
    if(this.tab===13)home98(this,area,add,t)
    if(this.tab===9){
@@ -1065,7 +1195,7 @@ function paintFirmware(){
     }
     el.ariaLabel=title;this.updates.push(()=>{const a=this.h.states[id];el.disabled=(['button','switch','select','time','number'].includes(d)&&!this.h.user?.is_admin&&[51,52,53,63,64,65].includes(rows.findIndex(r=>r[4]===k)))||!a||a.state==='unavailable'||this.h.states[lang]?.state==='unavailable';if(a)update(a)})
    }
-   add(main,'footer','Zeref HA 0.3.1  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
+   add(main,'footer','Zeref HA 0.4.0  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
   }
   this.updates.forEach(fn=>fn())
  }
