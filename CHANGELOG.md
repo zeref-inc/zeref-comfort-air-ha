@@ -1,5 +1,13 @@
 # Changelog
 
+## Zeref Comfort Air 0.2.4
+
+**English** · The new System tab uses your selected ESPHome device. Check and install firmware, set automatic installation hours, cancel pending installation, see progress, diagnostics, firmware history and 24-hour PM storage status. The complete feature set requires firmware 0.9.3. Restart Home Assistant after updating.
+
+**Русский** · Вкладка «Система» показывает сведения о выбранном датчике, версии прошивки, состояние хранения суточной статистики и ход обновления. Администратор может проверять и устанавливать прошивку, менять расписание и отменять запланированную установку. Для всех функций нужна прошивка 0.9.3. После обновления перезапустите Home Assistant.
+
+**Polski** · Karta System pokazuje diagnostykę wybranego urządzenia, historię wersji, stan zapisu pomiarów PM z 24 godzin i postęp aktualizacji. Administrator może sprawdzać i instalować aktualizacje, ustalać godziny oraz anulować zaplanowaną instalację. Pełna obsługa wymaga wersji 0.9.3. Uruchom Home Assistant ponownie po aktualizacji.
+
 ## Zeref Comfort Air 0.2.3
 
 **English** · Marketplace categories for air quality, motion and presence, temperature and humidity. Updated installation guides, branding and project badges. The release includes the MIT license and updated CI checks. Restart Home Assistant after updating. No firmware change is required.

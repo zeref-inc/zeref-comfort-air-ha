@@ -13,6 +13,8 @@ const hints=[
 ['После запуска калибровки выйди за 15 секунд и оставь комнату пустой на 2 минуты. Успешная калибровка заменяет копию.','Po uruchomieniu wyjdź w ciągu 15 sekund na 2 minuty. Udana kalibracja nadpisuje kopię.','Leave within 15 seconds and keep the room empty for 2 minutes. Successful calibration replaces the backup.'],
 ['Тест Wi-Fi на минуту отключает связь. Сброс удаляет Wi-Fi, настройки и резервную копию.','Test odłącza Wi-Fi na minutę. Reset usuwa Wi-Fi, ustawienia i kopię.','The test disconnects Wi-Fi for one minute. Factory reset erases Wi-Fi, settings and the backup.'],
 ['Отключи краткие отчёты радара. Зоны G3–G15 по умолчанию отключены в Home Assistant.','Wyłącz skrócone raporty. Strefy G3–G15 są domyślnie wyłączone w Home Assistant.','Disable minimal reporting. Enable G3–G15 manually in Home Assistant.']];
+groups.push(['Система','System','System'])
+hints[9]=['Обновления, расписание и сведения об устройстве','Aktualizacje, harmonogram i urządzenie','Updates, schedule and device information']
 const icons='gauge air-filter chart-line molecule-co2 blur blur-linear blur-radial blur-off flask-outline molecule thermometer water-percent home-thermometer brightness-6 weather-sunny text-box-outline'.split(' ')
 const groupIcons='air-filter chart-line lightbulb led-strip-variant weather-night motion-sensor radar cog-outline signal'.split(' ')
 const css=`:host{display:block;color:var(--primary-text-color);font-family:var(--ha-font-family-body,var(--primary-font-family,inherit));font-size:var(--ha-font-size-m,14px);line-height:1.45;--accent:var(--primary-color,#03a9f4);--muted:var(--secondary-text-color,#777);--line:var(--divider-color,#ddd);--surface:var(--ha-card-background,var(--card-background-color,#fff))}
@@ -65,6 +67,30 @@ nav .active{color:var(--accent);border-color:currentColor}
 .switch.active:before,.switch.active:after{background:var(--accent)}.switch.active:after{left:24px}
 @media(max-width:930px){.top{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.columns{grid-template-columns:1fr}main{padding:0 10px 24px}header{gap:9px}header svg{width:41px}h2{font-size:18px}header select{max-width:34%;padding:0 4px}.tile{padding:10px;gap:7px}.tile ha-icon{width:32px;height:32px;--mdc-icon-size:20px}.top{gap:8px}strong{font-size:16px}.row{margin:0 12px}.row .value{max-width:100%;flex-shrink:1}.row select{margin-left:auto}nav{scrollbar-width:none}}
+.ota{background:var(--surface);border:1px solid var(--line);border-radius:16px;margin-top:12px;padding:12px 16px}
+.ota .dates{display:flex;gap:8px 24px;flex-wrap:wrap;margin:12px 0;color:var(--secondary-text-color);font-size:13px}
+.ota label{display:flex;gap:10px;align-items:center;margin:10px 0;cursor:pointer}
+.ota input[type=checkbox]{width:19px;height:19px;accent-color:var(--primary-color)}
+.ota .notes{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55;border-left:3px solid var(--primary-color);padding:4px 12px;margin:12px 0}
+.ota a{color:var(--primary-color)}
+.ota progress{width:100%;accent-color:var(--primary-color)}
+.ota [hidden]{display:none!important}
+.sys93{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:start}
+.sys93>*{min-width:0}.sys93 ha-card{display:block}.sys93 .ota{margin:0 0 14px}
+.sysItem{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;margin:0 16px;overflow-wrap:anywhere}
+.sysItem+.sysItem{border-top:1px solid var(--line)}.sysItem strong{font-size:14px;font-weight:500;text-align:right}
+.sysTimes{display:flex;gap:16px;flex-wrap:wrap}.sysTimes label{margin:0}
+.isCurrent{color:#24945b;font-weight:500}.isCurrent:before{content:'✓';display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#228552;color:white;margin-right:8px}
+.ota input[role=switch]{appearance:none;cursor:pointer;background:var(--muted);border-radius:16px;border:0;width:38px;min-width:38px;min-height:21px;height:21px;padding:0;position:relative}
+.ota input[role=switch]:checked{background:var(--accent)}
+.ota input[role=switch]:before{content:'';position:absolute;top:3px;left:3px;width:15px;height:15px;background:white;border-radius:50%;transition:left .16s}
+.ota input[role=switch]:checked:before{left:20px}
+.countdown{font-variant-numeric:tabular-nums;font-weight:500;color:var(--accent);margin-top:12px}
+@media(max-width:760px){.sys93{grid-template-columns:minmax(0,1fr)}}
+.ota summary{color:var(--accent);cursor:pointer;font-weight:500;min-height:22px}
+.ota[open] summary{margin-bottom:10px}
+.ota button{background:var(--secondary-background-color);margin:4px 8px 0 0}
+.ota button.active{background:var(--accent);color:var(--surface)}
 `;
 class Zeref extends HTMLElement{
  constructor(){super();this.attachShadow({mode:'open'});this.tab=0;this.registry=[]}
@@ -81,7 +107,7 @@ class Zeref extends HTMLElement{
   const langs=Object.keys(states).filter(k=>k.startsWith('select.')&&languages.every(l=>states[k].attributes.options?.includes(l))&&
    (this.cfg.language_entity===k||labels['Zeref UI language'].some(n=>[reg[k]?.original_name,states[k].attributes.friendly_name].some(x=>x?.endsWith(n)))));
   const lang=this.cfg.language_entity||(langs.length===1?langs[0]:null);
-  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.2.3 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
+  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.2.4 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
   const map={'Zeref UI language':lang}, ids=Object.keys(states).filter(k=>device(k)===device(lang));
   for(const [name,names] of Object.entries(labels)){
    const dom=rows.find(x=>x[4]===name)?.[1]||'sensor';
@@ -90,14 +116,22 @@ class Zeref extends HTMLElement{
    if(found)map[name]=found;
   }
   map['Zeref UI language']=lang;
+  const system=['update/Zeref Firmware','button/Zeref Check firmware','switch/Zeref Auto install','button/Zeref OTA cancel','time/Zeref OTA begin','time/Zeref OTA end']
+  for(const name of ['last check','next check','release notes','countdown','history','hardware','esphome','uptime','ip','mac','size','pm backup','status'])system.push('sensor/Zeref OTA '+name)
+  for(const key of system){
+   const [domain,name]=key.split('/')
+   const matches=ids.filter(id=>id.startsWith(domain+'.')&&(!reg[id]?.platform||reg[id].platform==='esphome'))
+   const id=matches.find(id=>reg[id]?.original_name===name)||matches.find(id=>{const n=states[id].attributes.friendly_name;return n===name||n?.endsWith(' '+name)})
+   if(id)map[key]=id
+  }
   this.map=map;this.key='';this.count=Object.keys(states).length;return true
  }
  draw(){
   const h=this.h;if(!h||!this.cfg)return;
   if((!this.map||this.count!==Object.keys(h.states).length)&&!this.find())return;
   const m=this.map, lang=m['Zeref UI language'],i=Math.max(0,languages.indexOf(h.states[lang]?.state)),t=(...a)=>a[i];
-  
-  const key=i+'-'+this.tab+'-'+lang;
+
+  const key=i+'-'+this.tab+'-'+lang+'-'+!!h.user?.is_admin;
   if(this.key!==key){
    this.key=key;this.updates=[];const root=this.shadowRoot;root.replaceChildren();
    const add=(parent,tag,txt='',cl='')=>{let e=document.createElement(tag);e.className=cl;e.textContent=txt;parent.append(e);return e};
@@ -217,6 +251,220 @@ l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
    })
    const nav=add(main,'nav');groups.forEach((g,j)=>{const tab=add(nav,'button',g[i],j===this.tab?'active':'');tab.setAttribute('aria-pressed',j===this.tab);tab.onclick=()=>{this.tab=j;this.draw()}});
    add(main,'div',hints[this.tab][i],'hint');const area=add(main,'section'),err=add(main,'div','','bad');err.setAttribute('role','alert');
+   if(this.tab===9){
+ const make=add,page=9,lang=i,admin=()=>!!this.h.user?.is_admin
+ const entity=k=>this.h.states[m[k]]
+ const can=k=>!!entity(k)&&entity(k).state!=='unavailable'
+ const read=k=>can(k)&&entity(k).state!=='unknown'?entity(k).state:''
+ const display=n=>val(entity(rows[n][4]),rows[n][4])
+ let live=false
+ const post=async(k,command)=>{
+  if(!live||!admin()||!can(k))throw Error('Unavailable')
+  let fn=command,params={}
+  if(k.startsWith('time/')){fn='set_value';params.time=decodeURIComponent(command.split('=')[1])}
+  err.textContent=''
+  try{await this.h.callService(m[k].split('.')[0],fn,{entity_id:m[k],...params})}
+  catch(e){err.textContent=String(e.message||e);throw e}
+ }
+const firmware={state:'UNKNOWN',value:''}
+let otaMessage='waiting',otaBox,otaCheck,otaInstall,otaState,otaVersion,otaLabel,otaOpen=false,otaSending=false
+const version='—'
+const metaOTA={},errorsOTA=['manifest','offline','timeout','clock','download','error','rejected']
+let otaDates,otaNotes,otaLink,otaToggle,otaBar,otaPercent=null,otaPending=false
+function otaDate(v){
+ if(!v||!Number.isFinite(Date.parse(v)))return '—'
+ return new Date(v).toLocaleString(['ru-RU','pl-PL','en-GB'][lang],{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})
+}
+let sysContainer,sysFields={},sysTime={},sysCountdown,sysCancel,sysLog
+function systemUI(){
+ sysContainer=make(area,'section','','sys93')
+ const left=make(sysContainer,'div')
+ firmwareUI(left)
+ const card=make(sysContainer,'ha-card')
+ make(card,'h3',t('Устройство','Urządzenie','Device'))
+ sysFields={}
+ for(const [key,...names] of [
+ ['hardware','Ревизия платы','Wersja sprzętu','Hardware'],
+ ['esphome','ESPHome','ESPHome','ESPHome'],
+ ['size','Размер приложения','Rozmiar aplikacji','Application size'],
+ ['uptime','Время работы','Czas pracy','Uptime'],
+ ['reset','Причина перезапуска','Powód restartu','Reset reason'],
+ ['ip','IP','IP','IP'],['mac','MAC','MAC','MAC'],
+ ['wifi','Сигнал Wi-Fi','Sygnał Wi-Fi','Wi-Fi signal'],
+ ['ram','Свободная память','Wolna pamięć','Free memory'],
+ ['pm backup','Хранение PM за сутки','Zapis PM z 24 h','24h PM storage']]){
+  const item=make(card,'div','','sysItem');make(item,'span',names[lang]);sysFields[key]=make(item,'strong','—')
+ }
+ const journal=make(left,'ha-card')
+ make(journal,'h3',t('Последние пять версий','Ostatnie pięć wersji','Last five versions'))
+ sysLog=make(journal,'div')
+ paintFirmware()
+
+}
+function scheduleUI(box){
+ const controls=make(box,'div','','sysTimes')
+ sysTime={}
+ for(const key of ['begin','end']){
+  const l=make(controls,'label')
+  make(l,'span',key==='begin'?t('С','Od','From'):t('До','Do','Until'))
+  const el=sysTime[key]=make(l,'input');el.type='time';el.required=true
+  el.onchange=async()=>{
+   if(!el.reportValidity())return
+   try{await post('time/Zeref OTA '+key,'set?value='+encodeURIComponent(el.value.slice(0,5)+':00'))}
+   catch{otaMessage='command';paintFirmware()}
+  }
+ }
+ make(box,'div',t('Время Варшавы. Одинаковое время разрешает установку круглосуточно.','Czas warszawski. Te same godziny pozwalają na instalację przez całą dobę.','Warsaw time. Identical times allow installation all day.'),'hint')
+ sysCountdown=make(box,'div','','countdown')
+ sysCancel=make(box,'button',t('Отменить автоустановку','Anuluj automatyczną instalację','Cancel automatic installation'))
+ sysCancel.onclick=async()=>{try{await post('button/Zeref OTA cancel','press')}catch{otaMessage='command';paintFirmware()}}
+}
+function systemPaint(){
+ if(!sysLog||page!==9)return
+ const m=metaOTA
+ for(const key of ['begin','end']){
+  const el=sysTime[key];if(!el)continue
+  el.disabled=!live||!admin()||!m[key]||firmware.state==="INSTALLING"
+  if(m[key]&&root.activeElement!==el)el.value=m[key].slice(0,5)
+ }
+ const dur=n=>[Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':')
+ const n=Number(m.countdown),pending=live&&!!m.countdown&&n>=0&&m.auto==='ON'&&firmware.state==='UPDATE AVAILABLE'&&otaMessage!=='cancelled'
+ sysCancel.hidden=sysCountdown.hidden=!pending;sysCancel.disabled=!live||!admin()||!can('button/Zeref OTA cancel')
+ sysCountdown.textContent=n>0?t('До автоустановки','Do instalacji','Auto-install in')+' · '+dur(n):''
+ const view={...m,reset:display(58),wifi:display(55),ram:display(56),
+  uptime:+m.uptime>=0?dur(+m.uptime):'—',size:+m.size?Number(m.size).toLocaleString(['ru-RU','pl-PL','en-GB'][lang])+' B':'—',
+  'pm backup':({clock:t('Ждём время','Oczekiwanie na czas','Waiting for time'),active:t('Каждый час','Co godzinę','Hourly'),error:t('Ошибка памяти','Błąd pamięci','Storage error')})[m['pm backup']]}
+ for(const [key,node] of Object.entries(sysFields))node.textContent=view[key]||'—'
+ if(sysLog.dataset.raw!==m.history){
+  sysLog.dataset.raw=m.history;sysLog.replaceChildren()
+  if(!m.history)make(sysLog,'div','—','sysItem')
+  for(const entry of (m.history||'').split('|').filter(Boolean)){
+   const [v,d]=entry.split(' '),row=make(sysLog,'div','','sysItem')
+   make(row,'strong',v);make(row,'span',otaDate(d))
+  }
+ }
+}
+
+function firmwareUI(parent){
+ const box=otaBox=make(parent,'details','','ota')
+ box.open=true;otaOpen=true
+ box.ontoggle=()=>{
+  if(box!==otaBox)return
+  const opening=box.open&&!otaOpen
+  otaOpen=box.open
+  if(opening&&live&&admin()&&errorsOTA.includes(otaMessage))otaSend(false)
+ }
+ otaLabel=make(box,'summary')
+ otaVersion=make(box,'div')
+ otaState=make(box,'div','','hint')
+ otaState.setAttribute('role','status')
+ otaDates=make(box,'div','','dates')
+ otaBar=make(box,'progress');otaBar.max=100
+ otaNotes=make(box,'div','','notes')
+ otaLink=make(box,'a',t('История изменений','Historia zmian','Release history'))
+ otaLink.target='_blank';otaLink.rel='noopener noreferrer'
+ const label=make(box,'label')
+ otaToggle=make(label,'input');otaToggle.type='checkbox';otaToggle.role='switch'
+ make(label,'span',t('Устанавливать обновления автоматически','Instaluj aktualizacje automatycznie','Install updates automatically'))
+ otaToggle.onchange=async()=>{
+  const desired=otaToggle.checked
+  if(desired&&!confirm(t('Устанавливать обновления в выбранное время с перезагрузкой?','Instalować aktualizacje w wybranym czasie i uruchamiać urządzenie ponownie?','Install updates and restart during the selected hours?'))){paintFirmware();return}
+  otaPending=true;otaToggle.disabled=true
+  try{await post('switch/Zeref Auto install',desired?'turn_on':'turn_off')}
+  catch{otaMessage='command'}
+  finally{otaPending=false;paintFirmware()}
+ }
+ scheduleUI(box)
+ const warning=make(box,'div','','hint')
+ warning.textContent=!admin()?t('Изменения доступны администратору','Zmiany dostępne dla administratora','Admin access required to make changes'):!m['time/Zeref OTA begin']?t('Расписание доступно с 0.9.3. Проверь сущности времени.','Harmonogram od 0.9.3. Sprawdź encje czasu.','Schedules require 0.9.3 and enabled time entities.'):''
+ warning.hidden=!warning.textContent
+ const bar=make(box,'div')
+ otaCheck=make(bar,'button',t('Проверить обновления','Sprawdź aktualizacje','Check for updates'))
+ otaInstall=make(bar,'button',t('Установить','Zainstaluj','Install'),'active')
+ otaCheck.onclick=()=>otaSend(false)
+ otaInstall.onclick=()=>otaSend(true)
+ paintFirmware()
+}
+async function otaSend(install){
+ if(!live||!admin()||otaSending)return
+ if(install&&!confirm(t('Установить подписанную версию '+firmware.value+'? Датчик перезагрузится. Не отключай питание.','Zainstalować podpisaną wersję '+firmware.value+'? Urządzenie uruchomi się ponownie. Nie odłączaj zasilania.','Install signed version '+firmware.value+'? The monitor will restart. Keep power connected.')))return
+ otaSending=true;otaMessage=install?'installing':'checking';paintFirmware()
+ try{await post(install?'update/Zeref Firmware':'button/Zeref Check firmware',install?'install':'press')}
+ catch{otaMessage='error'}
+ finally{otaSending=false;syncSystem()}
+}
+function paintFirmware(){
+ if(page!==9||!otaBox)return
+ systemPaint()
+ const available=firmware.state==='UPDATE AVAILABLE',busy=firmware.state==='INSTALLING'
+ const messages={
+  cancelled:t('Автоустановка этой версии отменена. Доступна ручная установка.','Anulowano automatyczną instalację tej wersji. Możesz ją zainstalować ręcznie.','Auto-install cancelled for this version. Manual installation is available.'),
+  memory:t('Недостаточно свободной памяти для OTA','Za mało wolnej pamięci do OTA','Insufficient free memory for OTA'),
+  window:t('Запланировано на выбранное время','Zaplanowano w wybranym przedziale','Scheduled for the selected window'),
+  command:t('Команда не подтверждена. Проверь связь и повтори.','Brak potwierdzenia. Sprawdź połączenie.','Command not confirmed. Check your connection.'),
+  armed:t('Автоустановка запланирована','Zaplanowano instalację','Automatic installation scheduled'),
+  lamp:t('Автоустановка отложена до выключения светильника','Oczekiwanie na wyłączenie lampki','Waiting for the presence lamp to turn off'),
+  manifest:t('Не удалось получить или прочитать манифест GitHub. Проверь сеть и релиз.','Nie można pobrać lub odczytać manifestu GitHub. Sprawdź sieć i wydanie.','Cannot fetch or read the GitHub manifest. Check network and release.'),
+  offline:t('Нет подключения к Wi-Fi','Brak połączenia Wi-Fi','Wi-Fi disconnected'),
+  timeout:t('Ответ не получен за 2 минуты','Brak odpowiedzi przez 2 minuty','No response within 2 minutes'),
+  clock:t('Время не синхронизировано. Проверь NTP или подключение HA.','Brak synchronizacji czasu. Sprawdź NTP lub HA.','Time unavailable. Check NTP or HA.'),
+  download:t('Установка не удалась. Проверь сеть, файл и подпись. Повтори проверку вручную.','Instalacja nie powiodła się. Sprawdź sieć, plik i podpis.','Installation failed. Verify the network, file and signature. Check again manually.'),
+  checking:t('Проверяю GitHub…','Sprawdzam GitHub…','Checking GitHub…'),
+  available:t('Обновление доступно','Dostępna aktualizacja','Update available'),
+  current:t('Установлена последняя версия','Masz najnowszą wersję','Up to date'),
+  installing:t('Установка. Не отключай питание. После перезагрузки обнови страницу.','Instalacja. Nie odłączaj zasilania. Odśwież stronę po restarcie.','Installing. Keep power connected. Refresh after restart.'),
+  error:t('Ошибка проверки или загрузки. Проверь интернет, время и доступность релиза.','Błąd pobierania. Sprawdź internet, czas i dostępność wydania.','Check failed or download interrupted. Check internet, time and release availability.'),
+  storage:t('Ошибка записи настроек. Установка остановлена.','Błąd zapisu ustawień. Instalacja zatrzymana.','Settings write failed. Installation stopped.'),
+  profile:t('Нет сохранённого профиля. Нужна локальная прошивка.','Brak profilu. Wgraj wersję lokalną.','No saved profile. Install the private build.'),
+  radar:t('Дождись завершения операций радара. Проверь копию порогов в разделе калибровки.','Poczekaj na radar i sprawdź kopię progów w sekcji kalibracji.','Wait for the radar and check its threshold backup in Calibration.'),
+  rejected:t('Релиз старее или несовместим','Wydanie starsze lub niezgodne','Older or incompatible release'),
+  waiting:t('Ожидание первой проверки','Oczekiwanie na sprawdzenie','Waiting for first check')
+ }
+ otaLabel.textContent=t('Прошивка','Oprogramowanie','Firmware')+' · '+(firmware.current_version||version)+(available?' → '+firmware.value:'')
+ const auto=metaOTA.auto==='ON',failed=errorsOTA.includes(otaMessage)
+ otaVersion.textContent=failed?t('Повторная проверка через 15 минут после ошибки.','Ponowne sprawdzenie 15 minut po błędzie.','Retry 15 minutes after failure.'):auto?t('Проверка каждые 6 часов. Автоустановка включена.','Co 6 godzin. Instalacja automatyczna.','Every 6 hours. Auto-install enabled.'):t('Проверка каждые 6 часов. Установка по подтверждению.','Co 6 godzin. Instalacja po potwierdzeniu.','Every 6 hours. Installation requires confirmation.')
+ if(!m['sensor/Zeref OTA status'])otaVersion.textContent=t('Полная поддержка с прошивки 0.9.3','Pełna obsługa od wersji 0.9.3','Full support from firmware 0.9.3')
+ otaDates.replaceChildren()
+ make(otaDates,'span',t('Последняя успешная','Ostatnie udane sprawdzenie','Last success')+' · '+otaDate(metaOTA['last check']))
+ make(otaDates,'span',t('Следующая проверка','Następne sprawdzenie','Next check')+' · '+otaDate(metaOTA['next check']))
+ if(!otaPending)otaToggle.checked=auto
+ otaToggle.disabled=!admin()||!live||busy||otaPending||!['ON','OFF'].includes(metaOTA.auto)
+ otaNotes.hidden=!available||!metaOTA['release notes']||metaOTA['release notes']==='-'
+ otaNotes.textContent=metaOTA['release notes']||''
+ otaLink.href='https://github.com/zeref-inc/zeref-comfort-air-ota/releases'+(available&&/^[0-9]+[.][0-9]+[.][0-9]+$/.test(firmware.value)?'/tag/v'+firmware.value:'')
+ otaBar.hidden=!busy&&otaMessage!=='installing'
+ if(otaPercent===null)otaBar.removeAttribute('value');else otaBar.value=otaPercent
+ otaState.classList.toggle('isCurrent',live&&otaMessage==='current'&&!available)
+ otaState.textContent=live?messages[busy?'installing':otaMessage]||messages.waiting:t('Нет связи. Если идёт обновление, не отключай питание.','Brak połączenia. Nie odłączaj zasilania podczas aktualizacji.','Disconnected. Keep power on during an update.')
+ if(!otaBar.hidden&&otaPercent!==null)otaState.textContent+=' · '+otaPercent+'%'
+ otaCheck.disabled=!admin()||!can('button/Zeref Check firmware')||!live||busy||otaSending||otaMessage==='checking'||otaMessage==='installing'
+ otaInstall.hidden=!available
+ otaInstall.disabled=!admin()||!firmware.value||!live||busy||otaSending||failed||['error','profile','checking','installing'].includes(otaMessage)
+}
+
+
+ const syncSystem=()=>{
+  const update=entity('update/Zeref Firmware'),a=update?.attributes||{}
+  live=!!read('update/Zeref Firmware')&&this.h.states[m['Zeref UI language']]?.state!=='unavailable'
+  const flag=read('sensor/Zeref OTA status')
+  const busy=!!a.in_progress||flag==='installing'
+  firmware.state=busy?'INSTALLING':update?.state==='on'?'UPDATE AVAILABLE':'NO UPDATE'
+  firmware.current_version=a.installed_version;firmware.value=a.latest_version
+  otaPercent=a.update_percentage??(typeof a.in_progress==='number'?a.in_progress:null)
+  if(!otaSending)otaMessage=flag||(update?.state==='on'?'available':'waiting')
+  metaOTA.auto=read('switch/Zeref Auto install').toUpperCase()
+  for(const k of ['begin','end'])metaOTA[k]=read('time/Zeref OTA '+k)
+  for(const k of ['last check','next check','release notes','countdown','history','hardware','esphome','uptime','ip','mac','size','pm backup'])metaOTA[k]=read('sensor/Zeref OTA '+k)
+  metaOTA['release notes']||=a.release_summary||''
+  paintFirmware()
+ }
+ systemUI()
+ this.updates.push(syncSystem)
+ syncSystem()
+ if(live&&admin()&&can('button/Zeref Check firmware')&&errorsOTA.includes(otaMessage)&&Date.now()-(this.retried||0)>60000){
+  this.retried=Date.now();otaSend(false)
+ }
+   }
    const cards=[]
    const titles=[[['Микроклимат','Mikroklimat','Indoor climate'],['Состав воздуха','Skład powietrza','Air composition']],[],[],[],[],[],[],[],[]]
    if([0,4,7,8].includes(this.tab))area.className='columns'
@@ -233,7 +481,7 @@ l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
    for(const [g,d,ru,pl,k] of rows){
     if(k===keySummary)continue
     const extra=[[],[],['LED ring enabled','Illuminance','LED ring status','Quiet night status'],['Illuminance'],[],[],[],[],['Radar minimal output']];
-    if(g!==this.tab&&!extra[this.tab].includes(k))continue;
+    if(g!==this.tab&&!extra[this.tab]?.includes(k))continue;
     const id=m[k],title=labels[k][i],idx=rows.findIndex(r=>r[4]===k),row=add(getCard(idx),'div','','row');icon(row,icons[idx]||groupIcons[g]);add(row,'span',title);
     if(!id){add(row,'small',t('Нет в HA','Brak w HA','Missing in HA'));missing++;continue}
     const s=h.states[id];let el,update=()=>{};
@@ -254,7 +502,7 @@ l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
     }
     el.ariaLabel=title;this.updates.push(()=>{const a=this.h.states[id];el.disabled=(['button','switch','select','time','number'].includes(d)&&!this.h.user?.is_admin&&[51,52,53,63,64,65].includes(rows.findIndex(r=>r[4]===k)))||!a||a.state==='unavailable'||this.h.states[lang]?.state==='unavailable';if(a)update(a)})
    }
-   add(main,'footer','Zeref HA 0.2.3  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
+   add(main,'footer','Zeref HA 0.2.4  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
   }
   this.updates.forEach(fn=>fn())
   const nav=this.shadowRoot.querySelector('nav'),current=nav.querySelector('.active')

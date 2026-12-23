@@ -22,6 +22,8 @@
 <a id="en"></a>
 ## English
 
+[System · firmware 0.9.3](system.png) · [0.2.4](CHANGELOG.md)
+
 Zeref Comfort Air is an ESPHome room monitor. The panel combines CO₂, particulate matter, VOC, NOx, temperature, humidity and presence readings. See the factor limiting the Zeref score, compare 24-hour particle levels, and adjust the LED ring, automatic lamp, quiet hours and radar. Select another device without leaving the panel. Russian, Polish and English are available. The language setting is shared with the device web interface.
 
 ### Install with Marketplace
@@ -38,6 +40,8 @@ Already installed through Marketplace? Go to **Settings → Updates**, update th
 <a id="ru"></a>
 ## Русский
 
+[Система · прошивка 0.9.3](system.png) · [0.2.4](CHANGELOG.md)
+
 Zeref Comfort Air измеряет CO₂, концентрацию частиц, VOC, NOx, температуру и влажность, определяет присутствие. Панель показывает, что влияет на индекс воздуха, и сводку за сутки. Можно настроить кольцо, светильник, расписание тишины и радар. Одна панель обслуживает несколько датчиков. Выбор языка синхронизируется с веб-интерфейсом устройства.
 
 ### Установка через Marketplace
@@ -53,6 +57,8 @@ Zeref Comfort Air измеряет CO₂, концентрацию частиц,
 
 <a id="pl"></a>
 ## Polski
+
+[System · oprogramowanie 0.9.3](system.png) · [0.2.4](CHANGELOG.md)
 
 Zeref Comfort Air mierzy CO₂, stężenie pyłów, VOC, NOx, temperaturę i wilgotność oraz wykrywa obecność. Panel pokazuje, co wpływa na wynik jakości powietrza, oraz podsumowanie z ostatniej doby. Możesz sterować pierścieniem LED, lampką, trybem nocnym i radarem. Jeden panel obsługuje wiele urządzeń. Wybór języka jest wspólny dla panelu i strony urządzenia.
 
