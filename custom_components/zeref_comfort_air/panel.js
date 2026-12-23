@@ -81,7 +81,7 @@ class Zeref extends HTMLElement{
   const langs=Object.keys(states).filter(k=>k.startsWith('select.')&&languages.every(l=>states[k].attributes.options?.includes(l))&&
    (this.cfg.language_entity===k||labels['Zeref UI language'].some(n=>[reg[k]?.original_name,states[k].attributes.friendly_name].some(x=>x?.endsWith(n)))));
   const lang=this.cfg.language_entity||(langs.length===1?langs[0]:null);
-  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.2.2 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
+  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.2.3 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
   const map={'Zeref UI language':lang}, ids=Object.keys(states).filter(k=>device(k)===device(lang));
   for(const [name,names] of Object.entries(labels)){
    const dom=rows.find(x=>x[4]===name)?.[1]||'sensor';
@@ -254,7 +254,7 @@ l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
     }
     el.ariaLabel=title;this.updates.push(()=>{const a=this.h.states[id];el.disabled=(['button','switch','select','time','number'].includes(d)&&!this.h.user?.is_admin&&[51,52,53,63,64,65].includes(rows.findIndex(r=>r[4]===k)))||!a||a.state==='unavailable'||this.h.states[lang]?.state==='unavailable';if(a)update(a)})
    }
-   add(main,'footer','Zeref HA 0.2.2  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
+   add(main,'footer','Zeref HA 0.2.3  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
   }
   this.updates.forEach(fn=>fn())
   const nav=this.shadowRoot.querySelector('nav'),current=nav.querySelector('.active')

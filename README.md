@@ -1,31 +1,74 @@
-# Zeref Comfort Air for Home Assistant
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="custom_components/zeref_comfort_air/brand/dark_logo.png">
+    <img src="custom_components/zeref_comfort_air/brand/logo.png" width="104" alt="Zeref">
+  </picture>
+  <h1>Comfort Air for Home Assistant</h1>
+  <p>Air quality, room comfort and lighting in one local panel.</p>
 
-[Русский](#ru) · [Polski](#pl) · [English](#en)
+[![Release](https://img.shields.io/github/v/release/zeref-inc/zeref-comfort-air-ha?color=007e9f)](https://github.com/zeref-inc/zeref-comfort-air-ha/releases/latest)
+[![Checks](https://github.com/zeref-inc/zeref-comfort-air-ha/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/zeref-inc/zeref-comfort-air-ha/actions/workflows/check.yml)
+[![License](https://img.shields.io/github/license/zeref-inc/zeref-comfort-air-ha)](LICENSE)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.12.2%2B-18bcf2)](https://www.home-assistant.io/integrations/marketplace/)
 
-![Panel with sample readings](preview.png)
+[English](#en) · [Русский](#ru) · [Polski](#pl) · [Changelog](CHANGELOG.md)
+
+</div>
+
+![Zeref Comfort Air panel with simulated readings](preview.png)
+
+[Dark theme](dark.png) · [Phone layout](mobile.png) · [Report an issue](https://github.com/zeref-inc/zeref-comfort-air-ha/issues)
 
 <a id="en"></a>
 ## English
 
-Local sidebar panel for Zeref Comfort Air devices. Includes air score details, 24-hour particle trends, presence, lamp, LED ring, quiet hours, calibration and diagnostics. The panel works with the built-in ESPHome integration. Target versions are Home Assistant 2026.12.2, Zeref firmware 0.8.2 and panel 0.2.2.
+Zeref Comfort Air is an ESPHome room monitor. The panel combines CO₂, particulate matter, VOC, NOx, temperature, humidity and presence readings. See the factor limiting the Zeref score, compare 24-hour particle levels, and adjust the LED ring, automatic lamp, quiet hours and radar. Select another device without leaving the panel. Russian, Polish and English are available. The language setting is shared with the device web interface.
 
-1. [Open this custom repository in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=zeref-inc&repository=zeref-comfort-air-ha&category=integration). Alternatively add `https://github.com/zeref-inc/zeref-comfort-air-ha` as an **Integration** in HACS → Custom repositories.
-2. Download Zeref Comfort Air and restart Home Assistant. For manual installs, copy only `custom_components/zeref_comfort_air` to `/config/custom_components/` and restart. Choose one installation method.
-3. Add each device through ESPHome. Confirm the discovered **Zeref Comfort Air** panel once. If discovery is unavailable, add the integration manually in Settings → Devices & services. Open the sidebar and choose your device. The device language is shared with the built-in web panel.
-4. Back up before updating. Restart HA and refresh your browser after updates. To remove the panel, remove the Zeref integration entry and uninstall its files. Keep the ESPHome entry to retain the sensors.
+### Install with Marketplace
 
-The device must expose its language selector. The external web link requires LAN access. Normal service permissions apply. Factory reset erases device settings and Wi-Fi. The live score is a Zeref metric, separate from the 24-hour PM comparison.
+Use an administrator account on Home Assistant 2026.12.2 or later. Pair each device through **ESPHome**. The panel uses those entities. Keep the device language selector enabled.
+
+1. Open **Settings → Marketplace → Add from link**. Connect GitHub if prompted.
+2. Paste `https://github.com/zeref-inc/zeref-comfort-air-ha`. Choose **Integration** if asked, then **Add**.
+3. Open **Zeref Comfort Air**, install the stable release and restart Home Assistant if requested.
+4. Confirm the discovered Zeref panel once, or add **Zeref Comfort Air** in **Settings → Devices & services**. Open the sidebar and select your monitor.
+
+Already installed through Marketplace? Go to **Settings → Updates**, update the integration and restart Home Assistant. Keep the existing ESPHome and Zeref entries. No device reflash is required. The web link works on your LAN. Screenshots show simulated readings. The Zeref score is a custom 0–100 scale, separate from the 24-hour comparison.
 
 <a id="ru"></a>
 ## Русский
 
-Добавьте адрес этого репозитория в HACS → Пользовательские репозитории, тип Integration. Скачайте Zeref Comfort Air и перезапустите HA. Подключите датчики через ESPHome, затем подтвердите обнаружение Zeref один раз. Если mDNS недоступен, добавьте интеграцию через «Настройки → Устройства и службы». В боковом меню выберите датчик. Не удаляйте запись ESPHome при обновлении панели. Сброс стирает настройки устройства.
+Zeref Comfort Air измеряет CO₂, концентрацию частиц, VOC, NOx, температуру и влажность, определяет присутствие. Панель показывает, что влияет на индекс воздуха, и сводку за сутки. Можно настроить кольцо, светильник, расписание тишины и радар. Одна панель обслуживает несколько датчиков. Выбор языка синхронизируется с веб-интерфейсом устройства.
+
+### Установка через Marketplace
+
+Нужны права администратора и Home Assistant от 2026.12.2. Подключите каждый датчик через **ESPHome**. Оставьте включённой сущность выбора языка.
+
+1. Откройте **Настройки → Marketplace → Добавить по ссылке**. При запросе подключите GitHub.
+2. Вставьте `https://github.com/zeref-inc/zeref-comfort-air-ha`. При необходимости выберите тип **Интеграция**. Нажмите **Добавить**.
+3. Откройте **Zeref Comfort Air**, установите стабильную версию и перезапустите HA, если появится запрос.
+4. Подтвердите обнаруженную панель один раз. Если она не появилась, откройте **Настройки → Устройства и службы → Добавить интеграцию → Zeref Comfort Air**. Выберите датчик в боковой панели.
+
+Для обновления откройте **Настройки → Обновления**, обновите интеграцию и перезапустите HA. Сохраните обе записи Zeref и ESPHome. Перепрошивка не требуется. Ссылка на веб-панель работает в локальной сети. На скриншотах демонстрационные данные. Индекс Zeref от 0 до 100 рассчитывается отдельно от суточного сравнения.
 
 <a id="pl"></a>
 ## Polski
 
-W HACS dodaj adres tego repozytorium jako integrację niestandardową. Pobierz Zeref Comfort Air i uruchom ponownie Home Assistant. Dodaj każde urządzenie przez ESPHome, a następnie potwierdź wykrycie panelu Zeref. Jeśli mDNS nie działa, dodaj integrację w Ustawienia → Urządzenia i usługi. Wybierz czujnik w panelu bocznym. Reset fabryczny usuwa ustawienia urządzenia.
+Zeref Comfort Air mierzy CO₂, stężenie pyłów, VOC, NOx, temperaturę i wilgotność oraz wykrywa obecność. Panel pokazuje, co wpływa na wynik jakości powietrza, oraz podsumowanie z ostatniej doby. Możesz sterować pierścieniem LED, lampką, trybem nocnym i radarem. Jeden panel obsługuje wiele urządzeń. Wybór języka jest wspólny dla panelu i strony urządzenia.
 
-[Dark theme](dark.png) · [Mobile](mobile.png) · [Report a problem](https://github.com/zeref-inc/zeref-comfort-air-ha/issues)
+### Instalacja przez Marketplace
 
-Community integration. All screenshots use simulated readings. Do not include passwords, API keys, Wi-Fi details or unredacted logs in issues.
+Wymagane jest konto administratora i Home Assistant od wersji 2026.12.2. Dodaj każde urządzenie przez **ESPHome**. Pozostaw włączoną encję wyboru języka.
+
+1. Otwórz **Ustawienia → Marketplace → Dodaj z linku**. W razie potrzeby połącz konto GitHub.
+2. Wklej `https://github.com/zeref-inc/zeref-comfort-air-ha`. Jeśli pojawi się pytanie o typ, wybierz **Integracja** i kliknij **Dodaj**.
+3. Zainstaluj stabilną wersję **Zeref Comfort Air**. Uruchom ponownie HA, jeśli pojawi się taki komunikat.
+4. Potwierdź wykrycie panelu lub dodaj **Zeref Comfort Air** w **Ustawienia → Urządzenia i usługi**. Wybierz czujnik w panelu bocznym.
+
+Aktualizacja jest dostępna w **Ustawienia → Aktualizacje**. Po instalacji uruchom ponownie HA. Zachowaj wpisy ESPHome i Zeref. Aktualizacja oprogramowania urządzenia nie jest wymagana. Link do strony urządzenia działa w sieci lokalnej. Zrzuty ekranu zawierają dane przykładowe. Wynik Zeref w skali 0–100 jest niezależny od porównania dobowego.
+
+## Support
+
+[Marketplace documentation](https://www.home-assistant.io/integrations/marketplace/) · [ESPHome documentation](https://www.home-assistant.io/integrations/esphome/) · [MIT license](LICENSE)
+
+Include HA, integration and firmware versions in issue reports. Remove credentials, tokens and device identifiers from logs. Factory reset erases Wi-Fi and device settings.

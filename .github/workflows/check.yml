@@ -13,6 +13,18 @@ jobs:
           python3 -m json.tool custom_components/zeref_comfort_air/manifest.json
           node --check custom_components/zeref_comfort_air/panel.js
           node --check custom_components/zeref_comfort_air/icon.js
+          python3 - <<'PYCHECK'
+          from pathlib import Path
+          import json, os
+          root = Path("custom_components/zeref_comfort_air")
+          manifest = json.loads((root / "manifest.json").read_text())
+          version = manifest["version"]
+          assert manifest["categories"] and Path("LICENSE").is_file()
+          assert ("?v=" + version) in (root / "__init__.py").read_text()
+          assert ("Zeref HA " + version) in (root / "panel.js").read_text()
+          if os.environ.get("GITHUB_REF_TYPE") == "tag":
+              assert os.environ["GITHUB_REF_NAME"] == "v" + version
+          PYCHECK
   hacs:
     runs-on: ubuntu-latest
     steps:
