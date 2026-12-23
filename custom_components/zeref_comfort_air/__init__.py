@@ -7,7 +7,7 @@ from homeassistant.components.http import StaticPathConfig
 DOMAIN = "zeref_comfort_air"
 PANEL = "zeref-comfort-air"
 ICON = "/zeref-assets/icon.js"
-ICON_URL = ICON + "?v=0.2.4"
+ICON_URL = ICON + "?v=0.2.5"
 MODULE = "/zeref-assets/panel.js"
 
 
@@ -29,7 +29,7 @@ async def async_setup_entry(hass, entry):
         webcomponent_name="zeref-air-panel",
         sidebar_title="Zeref Comfort Air",
         sidebar_icon="zeref:comfort-air",
-        module_url=MODULE + "?v=0.2.4",
+        module_url=MODULE + "?v=0.2.5",
         embed_iframe=False,
         require_admin=False,
     )

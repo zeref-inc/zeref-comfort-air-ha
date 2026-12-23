@@ -1,5 +1,13 @@
 # Changelog
 
+## Zeref Comfort Air 0.2.5
+
+**Русский** · Рядом с именем каждого датчика в списке показана комната из Home Assistant. Администратор может переименовать выбранное устройство или вернуть исходное имя. Зона и идентификаторы сущностей сохраняются.
+
+**Polski** · Lista urządzeń pokazuje nazwę pomieszczenia w nawiasach. Administrator może zmienić nazwę urządzenia w Home Assistant lub przywrócić nazwę domyślną.
+
+**English** · The device selector shows the assigned Home Assistant area in parentheses. Administrators can rename a device or restore its default name. Includes the System tab for firmware 0.9.3. Restart Home Assistant after updating.
+
 ## Zeref Comfort Air 0.2.4
 
 **English** · The new System tab uses your selected ESPHome device. Check and install firmware, set automatic installation hours, cancel pending installation, see progress, diagnostics, firmware history and 24-hour PM storage status. The complete feature set requires firmware 0.9.3. Restart Home Assistant after updating.

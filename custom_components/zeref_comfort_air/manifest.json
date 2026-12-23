@@ -20,7 +20,7 @@
   "issue_tracker": "https://github.com/zeref-inc/zeref-comfort-air-ha/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.2.4",
+  "version": "0.2.5",
   "zeroconf": [
     {
       "type": "_esphomelib._tcp.local.",

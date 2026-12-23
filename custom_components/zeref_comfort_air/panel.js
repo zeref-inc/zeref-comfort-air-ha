@@ -107,7 +107,7 @@ class Zeref extends HTMLElement{
   const langs=Object.keys(states).filter(k=>k.startsWith('select.')&&languages.every(l=>states[k].attributes.options?.includes(l))&&
    (this.cfg.language_entity===k||labels['Zeref UI language'].some(n=>[reg[k]?.original_name,states[k].attributes.friendly_name].some(x=>x?.endsWith(n)))));
   const lang=this.cfg.language_entity||(langs.length===1?langs[0]:null);
-  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.2.4 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
+  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.2.5 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
   const map={'Zeref UI language':lang}, ids=Object.keys(states).filter(k=>device(k)===device(lang));
   for(const [name,names] of Object.entries(labels)){
    const dom=rows.find(x=>x[4]===name)?.[1]||'sensor';
@@ -502,7 +502,7 @@ function paintFirmware(){
     }
     el.ariaLabel=title;this.updates.push(()=>{const a=this.h.states[id];el.disabled=(['button','switch','select','time','number'].includes(d)&&!this.h.user?.is_admin&&[51,52,53,63,64,65].includes(rows.findIndex(r=>r[4]===k)))||!a||a.state==='unavailable'||this.h.states[lang]?.state==='unavailable';if(a)update(a)})
    }
-   add(main,'footer','Zeref HA 0.2.4  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
+   add(main,'footer','Zeref HA 0.2.5  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
   }
   this.updates.forEach(fn=>fn())
   const nav=this.shadowRoot.querySelector('nav'),current=nav.querySelector('.active')
@@ -514,19 +514,60 @@ class Panel extends HTMLElement {
   super()
   const root=this.attachShadow({mode:'open'})
   root.innerHTML=`<style>:host{display:block;height:100%;overflow:auto;background:var(--primary-background-color);color:var(--primary-text-color)}
+  .device{align-items:center}.device button,dialog button{font:inherit;margin:0;color:var(--primary-color,#038dbb);padding:6px;min-height:36px}
+  .device .rename{margin-right:auto}.device .rename[hidden]{display:none}
+  dialog{width:min(360px,calc(100vw - 64px));border:1px solid var(--divider-color);border-radius:18px;background:var(--card-background-color,white);color:inherit;padding:20px}
+  dialog::backdrop{background:#0006}dialog label{font-size:18px;font-weight:500}dialog form{display:grid;gap:12px}
+  dialog input{padding:12px;border-radius:10px;border:1px solid var(--divider-color);min-width:0;color:inherit;background:var(--secondary-background-color);font:inherit}
+  dialog form>div{display:flex;gap:6px;flex-wrap:wrap}dialog button:first-child{margin-right:auto}dialog button[type=submit]{background:var(--primary-color,#038dbb);color:var(--text-primary-color,white);border-radius:12px;padding:0 12px}
+  dialog output{color:var(--error-color,#b00020);overflow-wrap:anywhere}dialog small{color:var(--secondary-text-color)}
   header{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--card-background-color);border-bottom:1px solid var(--divider-color);position:sticky;top:0;z-index:3}
-  select{max-width:70%;padding:10px;border:1px solid var(--divider-color);border-radius:12px;color:inherit;background:var(--card-background-color);font:inherit}
+  select{min-width:0;max-width:70%;text-overflow:ellipsis;padding:10px;border:1px solid var(--divider-color);border-radius:12px;color:inherit;background:var(--card-background-color);font:inherit}
   a{color:var(--primary-color,#03a9f4);text-decoration:none}.device{max-width:1120px;margin:auto;padding:12px 20px 0;font-size:13px;color:var(--secondary-text-color);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere}.device[hidden]{display:none}.device span{margin-right:12px}p{margin:28px;line-height:1.55}button{margin-left:auto;background:none;border:0;color:inherit;font-size:22px;cursor:pointer}</style>
-  <header><ha-menu-button></ha-menu-button><select aria-label="Zeref"></select><button aria-label="Refresh"><ha-icon icon="mdi:refresh"></ha-icon></button></header><div class="device" hidden><span></span> <a target="_blank" rel="noopener noreferrer"></a></div><p></p><div></div>`
+  <header><ha-menu-button></ha-menu-button><select aria-label="Zeref"></select><button aria-label="Refresh"><ha-icon icon="mdi:refresh"></ha-icon></button></header><dialog aria-labelledby="name-title"><form><label for="alias" id="name-title"></label><input id="alias" maxlength="128" required><small></small><output role="alert"></output><div><button type="button"></button><button type="button"></button><button type="submit"></button></div></form></dialog><div class="device" hidden><span></span><button class="rename"></button> <a target="_blank" rel="noopener noreferrer"></a></div><p></p><div></div>`
   this.menu=root.querySelector('ha-menu-button')
   this.choice=root.querySelector('select')
   this.msg=root.querySelector('p')
   this.body=root.lastElementChild
   this.device=root.querySelector('.device')
+  this.rename=root.querySelector('.rename')
+  this.rename.onclick=()=>this.editName()
   this.link=this.device.querySelector('a')
   this.choice.onchange=()=>{this.selectedEntity=this.choice.value;this.render(true)}
   root.querySelector('button').onclick=()=>this.refresh()
   this.reg=[]
+ }
+ editName(){
+  const id=this.reg.find(x=>x.entity_id===this.selectedEntity)?.device_id,dev=this.h.devices?.[id]
+  if(!id||!dev||!this.h.user?.is_admin)return
+  const idx=languages.indexOf(this.h.states[this.selectedEntity]?.state)
+  const t=(...a)=>a[idx<0?2:idx]
+  const dialog=this.shadowRoot.querySelector('dialog'),form=dialog.querySelector('form')
+  const field=form.querySelector('input'),error=form.querySelector('output')
+  const buttons=[...form.querySelectorAll('button')]
+  form.querySelector('label').textContent=t('Имя устройства в HA','Nazwa urządzenia w HA','Device name in HA')
+  form.querySelector('small').textContent=t('Комната добавляется автоматически.','Pomieszczenie jest dodawane automatycznie.','The room is added automatically.')
+  field.value=dev.name_by_user||dev.name||''
+  buttons[0].textContent=t('По умолчанию','Domyślna','Use default')
+  buttons[1].textContent=t('Отмена','Anuluj','Cancel')
+  buttons[2].textContent=t('Сохранить','Zapisz','Save')
+  error.textContent=''
+  let pending=false
+  const save=async name=>{
+   if(pending||!this.h.user?.is_admin)return
+   if(name===''){field.focus();error.textContent=t('Введи имя','Wpisz nazwę','Enter a name');return}
+   pending=true;buttons.forEach(b=>b.disabled=true);field.disabled=true
+   try{
+    await this.h.callWS({type:'config/device_registry/update',device_id:id,name_by_user:name})
+    dialog.close()
+   }catch(e){error.textContent=t('Ошибка сохранения. ','Błąd zapisu. ','Save failed. ')+String(e.message||e)}
+   finally{pending=false;buttons.forEach(b=>b.disabled=false);field.disabled=false}
+  }
+  dialog.oncancel=e=>{if(pending)e.preventDefault()}
+  buttons[0].onclick=()=>save(null)
+  buttons[1].onclick=()=>dialog.close()
+  form.onsubmit=e=>{e.preventDefault();save(field.value.trim())}
+  dialog.showModal();field.select()
  }
  set narrow(v){this.menu.narrow=v}
  connectedCallback(){if(this.h)this.refresh()}
@@ -534,7 +575,7 @@ class Panel extends HTMLElement {
  set hass(h){
   this.h=h;this.menu.hass=h
   if(!this.started&&this.isConnected)this.refresh()
-  if(this.states!==h.states||this.devices!==h.devices){this.devices=h.devices;this.states=h.states;this.render()}
+  if(this.states!==h.states||this.devices!==h.devices||this.areas!==h.areas||this.admin!==h.user?.is_admin){this.admin=h.user?.is_admin;this.areas=h.areas;this.devices=h.devices;this.states=h.states;this.render()}
  }
  async refresh(){
   this.started=true
@@ -552,12 +593,15 @@ class Panel extends HTMLElement {
  render(force=false){
   const h=this.h,idx=['ru','pl','en'].indexOf(h.language),i=idx<0?2:idx
   const devices=new Map()
+  const areaFor=dev=>dev?.area_id?h.areas?.[dev.area_id]?.name?.trim()||'':''
+  const withArea=(name,area)=>area&&!name.endsWith('('+area+')')?name+' ('+area+')':name
   for(const r of this.reg){
    const id=r.entity_id,s=h.states[id]
    if(!r.device_id||r.platform!=='esphome'||!id.startsWith('select.')||!s)continue
    if(!labels['Zeref UI language'].some(n=>r.original_name===n||s.attributes.friendly_name?.endsWith(n)))continue
    const dev=h.devices?.[r.device_id]
-   devices.set(id,dev?.name_by_user||dev?.name||s.attributes.friendly_name||id)
+   const name=dev?.name_by_user||dev?.name||s.attributes.friendly_name||id
+   devices.set(id,withArea(name,areaFor(dev)))
   }
   const sig=JSON.stringify([...devices])
   if(force||sig!==this.sig){
@@ -571,11 +615,15 @@ class Panel extends HTMLElement {
    this.choice.value=this.selectedEntity
    this.choice.hidden=!devices.size
    this.msg.hidden=!!devices.size
+   if(!force&&this.card&&this.card.cfg.language_entity===this.selectedEntity){
+    this.card.hass=h
+   }else{
    this.body.replaceChildren();this.card=null
    if(this.selectedEntity){
     const c=this.card=document.createElement('zeref-air-view')
     c.fetched=true;c.registry=this.reg;c.setConfig({language_entity:this.selectedEntity})
     this.body.append(c)
+   }
    }
   }
   this.msg.textContent=['Подключи Zeref через ESPHome и включи сущность «Язык панели». Затем нажми ↻.','Dodaj Zeref przez ESPHome, włącz „Język panelu” i naciśnij ↻.','Connect Zeref via ESPHome, enable the Zeref UI language entity and press ↻.'][i]
@@ -587,7 +635,11 @@ class Panel extends HTMLElement {
    const loc=lang<0?i:lang
    const brand=dev?.manufacturer?.toLowerCase()==='zeref'?'Zeref':dev?.manufacturer
    const model=dev?.model==='comfort_air'?'Comfort Air':dev?.model
-   this.device.firstElementChild.textContent=[brand,model,dev?.sw_version?.split(' ')[0]].filter(Boolean).join(' · ')
+   this.rename.hidden=!h.user?.is_admin||!dev
+   this.rename.textContent=['Переименовать','Zmień nazwę','Rename'][loc]
+   const area=areaFor(dev)
+   this.choice.title=devices.get(this.selectedEntity)||''
+   this.device.firstElementChild.textContent=[withArea([brand,model].filter(Boolean).join(' · ')||dev?.name_by_user||dev?.name||'Zeref',area),dev?.sw_version?.split(' ')[0]].filter(Boolean).join(' · ')
    this.link.hidden=true;this.link.removeAttribute('href')
    try{
     const url=new URL(dev?.configuration_url)
