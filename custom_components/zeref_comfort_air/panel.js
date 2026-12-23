@@ -75,7 +75,7 @@ nav .active{color:var(--accent);border-color:currentColor}
 .ota a{color:var(--primary-color)}
 .ota progress{width:100%;accent-color:var(--primary-color)}
 .ota [hidden]{display:none!important}
-.sys93{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:start}
+.maintenance{white-space:pre-line;line-height:1.55;overflow-wrap:anywhere;margin-top:14px}.svcActions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.maintenance input[hidden]{display:none}.sys93{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:start}
 .sys93>*{min-width:0}.sys93 ha-card{display:block}.sys93 .ota{margin:0 0 14px}
 .sysItem{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;margin:0 16px;overflow-wrap:anywhere}
 .sysItem+.sysItem{border-top:1px solid var(--line)}.sysItem strong{font-size:14px;font-weight:500;text-align:right}
@@ -107,7 +107,7 @@ class Zeref extends HTMLElement{
   const langs=Object.keys(states).filter(k=>k.startsWith('select.')&&languages.every(l=>states[k].attributes.options?.includes(l))&&
    (this.cfg.language_entity===k||labels['Zeref UI language'].some(n=>[reg[k]?.original_name,states[k].attributes.friendly_name].some(x=>x?.endsWith(n)))));
   const lang=this.cfg.language_entity||(langs.length===1?langs[0]:null);
-  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.2.5 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
+  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.2.6 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
   const map={'Zeref UI language':lang}, ids=Object.keys(states).filter(k=>device(k)===device(lang));
   for(const [name,names] of Object.entries(labels)){
    const dom=rows.find(x=>x[4]===name)?.[1]||'sensor';
@@ -118,6 +118,7 @@ class Zeref extends HTMLElement{
   map['Zeref UI language']=lang;
   const system=['update/Zeref Firmware','button/Zeref Check firmware','switch/Zeref Auto install','button/Zeref OTA cancel','time/Zeref OTA begin','time/Zeref OTA end']
   for(const name of ['last check','next check','release notes','countdown','history','hardware','esphome','uptime','ip','mac','size','pm backup','status'])system.push('sensor/Zeref OTA '+name)
+  system.push('button/Zeref Service probe','button/Zeref Service reset WiFi',...['health','boot','rollback','resets','action','events'].map(k=>'sensor/Zeref Service '+k))
   for(const key of system){
    const [domain,name]=key.split('/')
    const matches=ids.filter(id=>id.startsWith(domain+'.')&&(!reg[id]?.platform||reg[id].platform==='esphome'))
@@ -276,6 +277,102 @@ function otaDate(v){
  return new Date(v).toLocaleString(['ru-RU','pl-PL','en-GB'][lang],{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})
 }
 let sysContainer,sysFields={},sysTime={},sysCountdown,sysCancel,sysLog
+const svc94=k=>read('sensor/Zeref Service '+k),perm94=admin,raw94=k=>read(rows[k][4])
+const write94=async(k,v)=>{
+ const d=kind(k),id=m[typeof k==='string'?k==='auto'?'switch/Zeref Auto install':'time/Zeref OTA '+k:rows[k][4]]
+ if(!id||!admin()||id.split('.')[0]!==d)throw Error()
+ const args=d==='time'?{time:v}:d==='select'?{option:v}:d==='number'?{value:v}:{}
+ await this.h.callService(d,d==='switch'?(v?'turn_on':'turn_off'):d==='select'?'select_option':'set_value',{entity_id:id,...args})
+}
+let serviceBox
+const svcKeys=['health','boot','rollback','resets','action','events']
+const svcNames={
+warmup:t('Прогрев','Rozgrzewanie','Warming up'),passed:t('Проверка пройдена','Test zakończony pomyślnie','Passed'),testing:t('Самопроверка','Autotest','Self-test'),pending:t('Проверка после OTA','Test po OTA','Verifying OTA'),degraded:t('Есть замечания','Wykryto problemy','Degraded'),
+yes:t('Да','Tak','Yes'),no:t('Нет','Nie','No'),no_rollback:t('Откат недоступен','Brak możliwości powrotu','Rollback unavailable'),rollback:t('Попытка отката','Próba powrotu','Rollback attempted'),verify_error:t('Ошибка подтверждения','Błąd potwierdzenia','Confirmation failed'),
+blocked:t('Операция заблокирована','Operacja zablokowana','Operation blocked'),storage:t('Ошибка записи','Błąd zapisu','Write error'),requested:t('Запрошены данные','Wysłano zapytanie','Read requested'),retry:t('Повторный опрос','Ponowny odczyt','Automatic retry'),idle:'—',
+healthy:t('Данные в норме','Dane prawidłowe','Readings OK'),recovery:t('Попытка перезапуска','Próba restartu','Restart requested'),ota_failed:t('Ошибка OTA','Błąd OTA','OTA failed'),panic:t('Сбой программы','Awaria programu','Crash'),watchdog:t('Сторожевой таймер','Watchdog','Watchdog'),brownout:t('Просадка питания','Spadek napięcia','Brownout'),
+measurement:t('Неполные данные SEN66','Niepełne dane SEN66','Incomplete SEN66 data'),uv:'UV'}
+for(const k of ['sen66','ld2410s','ltr390'])svcNames[k]=k.toUpperCase()+t(' без данных',' brak danych',' missing data')
+const ranges={24:[1,100,1],25:[1,60,1],26:[1,600,1],27:[1,500,1],33:[.1,100,.1],39:[0,15,.1],45:[1,120,1],46:[.5,8,.5]}
+const fields94=[24,25,26,27,23,22,33,32,31,30,28,37,38,39,35,40,45,46,47,'begin','end','auto',82]
+const kind=k=>k==='auto'?'switch':typeof k==='string'?'time':rows[k][1]
+function validate94(o){
+ if(o?.format!=='zeref-comfort-air/settings-v1'||o.model!=='C6 r1'||Object.keys(o).length!==3||Object.keys(o.settings).length!==fields94.length)throw Error()
+ for(const k of fields94){
+  const v=o.settings[k],d=kind(k)
+  if(d==='number'){
+   const [lo,hi,step]=ranges[k]
+   if(!Number.isFinite(v)||v<lo||v>hi||Math.abs(v/step-Math.round(v/step))>1e-5)throw Error()
+  }else if(d==='switch'?typeof v!=='boolean':d==='select'?!(k===82?languages:fx).includes(v):typeof v!=='string'||!/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(v))throw Error()
+ }
+ return o
+}
+function snapshot94(){
+ const settings={}
+ for(const k of fields94){
+  const v=typeof k==='string'?metaOTA[k]:raw94(k),d=kind(k)
+  if(v==null||v==='')throw Error()
+  settings[k]=d==='number'?Math.round(Number(v)*10)/10:d==='switch'?({ON:true,OFF:false})[String(v).toUpperCase()]:d==='time'&&v.length===5?v+':00':v
+ }
+ return validate94({format:'zeref-comfort-air/settings-v1',model:'C6 r1',settings})
+}
+function save94(name,obj){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}))
+ a.download='zeref-'+name+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+function serviceUI(left,card){
+ const box=make(left,'ha-card','','maintenance'),s=serviceBox={buttons:[],box}
+ make(box,'h3',t('Обслуживание','Serwis','Maintenance'))
+ s.info=make(box,'div')
+ const actions=make(box,'div','','svcActions')
+ const fail=()=>s.status.textContent=t('Проверь файл, связь и доступность настроек. При прерывании проверь применённые значения.','Sprawdź plik, połączenie i ustawienia. Po przerwaniu sprawdź zapisane wartości.','Check file, connection and settings. After interruption verify applied values.')
+ const button=(label,fn,write=true)=>{
+  if(write&&!perm94())return
+  const b=make(actions,'button',label);s.buttons.push(b)
+  b.onclick=async()=>{s.status.textContent='';try{await fn()}catch{fail()}}
+ }
+ button(t('Опросить датчики','Odczytaj czujniki','Poll sensors'),()=>post('button/Zeref Service probe','press'))
+ button(t('Скачать отчёт','Pobierz raport','Download report'),()=>save94('report',{date:new Date().toISOString(),version:firmware.current_version||version,system:Object.fromEntries(['hardware','esphome','uptime','size','pm backup'].map(k=>[k,metaOTA[k]])),service:Object.fromEntries(svcKeys.map(k=>[k,svc94(k)])),ota:otaMessage}),false)
+ make(box,'p',t('Настройки без паролей, истории и порогов калибровки.','Ustawienia bez haseł, historii i progów kalibracji.','Settings exclude passwords, history and calibration thresholds.'))
+ button(t('Экспорт настроек','Eksport ustawień','Export settings'),()=>save94('settings',snapshot94()))
+ const file=make(box,'input');file.type='file';file.accept='.json';file.hidden=true
+ button(t('Импорт настроек','Import ustawień','Import settings'),()=>file.click())
+ file.onchange=async()=>{
+  const f=file.files[0];file.value=''
+  if(!f||!perm94()||s.busy)return
+  try{
+   if(f.size>16384)throw Error()
+   const v=validate94(JSON.parse(await f.text())).settings,old=snapshot94().settings
+   const changes=fields94.filter(k=>old[k]!==v[k])
+   if(!changes.length){s.status.textContent=t('Без изменений','Bez zmian','No changes');return}
+   if(!confirm(t('Изменить настройки','Zmienić ustawienia','Change settings')+' ('+changes.length+')?\n'+changes.map(k=>(typeof k==='string'?'OTA '+k:rows[k][2+lang])+' → '+v[k]).join('\n')))return
+   s.busy=true;paintService()
+   for(const k of changes){
+    if(!live||!s.box.isConnected||!perm94()||firmware.state==='INSTALLING')throw Error()
+    await write94(k,v[k])
+    await new Promise(resolve=>setTimeout(resolve,[45,46,47].includes(k)?1200:120))
+   }
+   s.status.textContent=t('Команды отправлены. Проверь значения.','Wysłano polecenia. Sprawdź wartości.','Commands sent. Verify values.')
+  }catch{fail()}finally{s.busy=false;paintService()}
+ }
+ button(t('Сбросить Wi-Fi','Resetuj Wi-Fi','Reset Wi-Fi'),async()=>{
+  if(prompt(t('Сеть будет забыта. Введи WIFI и подключись к точке доступа устройства.','Sieć zostanie usunięta. Wpisz WIFI i połącz się z punktem dostępu urządzenia.','Network will be forgotten. Type WIFI and reconnect to the device hotspot.'))==='WIFI')await post('button/Zeref Service reset WiFi','press')
+ })
+ s.status=make(box,'p');s.status.setAttribute('role','status')
+ make(card,'h3',t('Последние события','Ostatnie zdarzenia','Recent events'))
+ s.log=make(card,'div','','maintenance')
+}
+function paintService(){
+ const s=serviceBox;if(!s)return
+ const h=svc94('health'),label=k=>svcNames[k]||k||'—'
+ const text=!h?t('Нужна прошивка 0.9.4','Wymagane oprogramowanie 0.9.4','Firmware 0.9.4 required'):h==='warmup'?label(h):Number(h)===0?label('healthy'):['sen66','ld2410s','ltr390','PM','CO₂ / VOC / NOx','°C / %','uv'].filter((_,j)=>Number(h)&(1<<j)).map(label).join(', ')
+ s.info.textContent=[text,t('При запуске','Po starcie','Startup')+' · '+label(svc94('boot')),t('Резервный образ','Obraz zapasowy','Fallback image')+' · '+label(svc94('rollback')),t('Аварийные перезапуски','Restarty awaryjne','Unexpected resets')+' · '+(svc94('resets')||'0'),label(svc94('action'))].join('\n')
+ const log=svc94('events')||'-'
+ s.log.textContent=log==='-'?'—':log.split('|').map(row=>{const [ts,k]=row.split(' ');return (Number(ts)?new Date(ts*1000).toLocaleString(['ru-RU','pl-PL','en-GB'][lang]):'—')+' · '+label(k)}).join('\n')
+ for(const b of s.buttons)b.disabled=!live||!h||s.busy||firmware.state==='INSTALLING'
+}
+
 function systemUI(){
  sysContainer=make(area,'section','','sys93')
  const left=make(sysContainer,'div')
@@ -298,6 +395,7 @@ function systemUI(){
  const journal=make(left,'ha-card')
  make(journal,'h3',t('Последние пять версий','Ostatnie pięć wersji','Last five versions'))
  sysLog=make(journal,'div')
+ serviceUI(left,card)
  paintFirmware()
 
 }
@@ -321,6 +419,7 @@ function scheduleUI(box){
 }
 function systemPaint(){
  if(!sysLog||page!==9)return
+ paintService()
  const m=metaOTA
  for(const key of ['begin','end']){
   const el=sysTime[key];if(!el)continue
@@ -376,7 +475,7 @@ function firmwareUI(parent){
  }
  scheduleUI(box)
  const warning=make(box,'div','','hint')
- warning.textContent=!admin()?t('Изменения доступны администратору','Zmiany dostępne dla administratora','Admin access required to make changes'):!m['time/Zeref OTA begin']?t('Расписание доступно с 0.9.3. Проверь сущности времени.','Harmonogram od 0.9.3. Sprawdź encje czasu.','Schedules require 0.9.3 and enabled time entities.'):''
+ warning.textContent=!admin()?t('Изменения доступны администратору','Zmiany dostępne dla administratora','Admin access required to make changes'):!m['time/Zeref OTA begin']?t('Расписание доступно с 0.9.4. Проверь сущности времени.','Harmonogram od 0.9.4. Sprawdź encje czasu.','Schedules require 0.9.4 and enabled time entities.'):''
  warning.hidden=!warning.textContent
  const bar=make(box,'div')
  otaCheck=make(bar,'button',t('Проверить обновления','Sprawdź aktualizacje','Check for updates'))
@@ -418,12 +517,12 @@ function paintFirmware(){
   profile:t('Нет сохранённого профиля. Нужна локальная прошивка.','Brak profilu. Wgraj wersję lokalną.','No saved profile. Install the private build.'),
   radar:t('Дождись завершения операций радара. Проверь копию порогов в разделе калибровки.','Poczekaj na radar i sprawdź kopię progów w sekcji kalibracji.','Wait for the radar and check its threshold backup in Calibration.'),
   rejected:t('Релиз старее или несовместим','Wydanie starsze lub niezgodne','Older or incompatible release'),
-  waiting:t('Ожидание первой проверки','Oczekiwanie na sprawdzenie','Waiting for first check')
+  testing:t('Проверка загрузки','Sprawdzanie startu','Verifying boot'),waiting:t('Ожидание первой проверки','Oczekiwanie na sprawdzenie','Waiting for first check')
  }
  otaLabel.textContent=t('Прошивка','Oprogramowanie','Firmware')+' · '+(firmware.current_version||version)+(available?' → '+firmware.value:'')
  const auto=metaOTA.auto==='ON',failed=errorsOTA.includes(otaMessage)
  otaVersion.textContent=failed?t('Повторная проверка через 15 минут после ошибки.','Ponowne sprawdzenie 15 minut po błędzie.','Retry 15 minutes after failure.'):auto?t('Проверка каждые 6 часов. Автоустановка включена.','Co 6 godzin. Instalacja automatyczna.','Every 6 hours. Auto-install enabled.'):t('Проверка каждые 6 часов. Установка по подтверждению.','Co 6 godzin. Instalacja po potwierdzeniu.','Every 6 hours. Installation requires confirmation.')
- if(!m['sensor/Zeref OTA status'])otaVersion.textContent=t('Полная поддержка с прошивки 0.9.3','Pełna obsługa od wersji 0.9.3','Full support from firmware 0.9.3')
+ if(!m['sensor/Zeref OTA status'])otaVersion.textContent=t('Полная поддержка с прошивки 0.9.4','Pełna obsługa od wersji 0.9.4','Full support from firmware 0.9.4')
  otaDates.replaceChildren()
  make(otaDates,'span',t('Последняя успешная','Ostatnie udane sprawdzenie','Last success')+' · '+otaDate(metaOTA['last check']))
  make(otaDates,'span',t('Следующая проверка','Następne sprawdzenie','Next check')+' · '+otaDate(metaOTA['next check']))
@@ -502,7 +601,7 @@ function paintFirmware(){
     }
     el.ariaLabel=title;this.updates.push(()=>{const a=this.h.states[id];el.disabled=(['button','switch','select','time','number'].includes(d)&&!this.h.user?.is_admin&&[51,52,53,63,64,65].includes(rows.findIndex(r=>r[4]===k)))||!a||a.state==='unavailable'||this.h.states[lang]?.state==='unavailable';if(a)update(a)})
    }
-   add(main,'footer','Zeref HA 0.2.5  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
+   add(main,'footer','Zeref HA 0.2.6  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
   }
   this.updates.forEach(fn=>fn())
   const nav=this.shadowRoot.querySelector('nav'),current=nav.querySelector('.active')

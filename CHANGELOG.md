@@ -1,3 +1,10 @@
+## Zeref Comfort Air 0.2.6
+
+**RU** В разделе «Система» появились состояние датчиков, результат проверки загрузки, последние события и диагностический отчёт. Администратор может запросить показания, перенести 23 настройки в JSON и сбросить Wi-Fi выбранного устройства. Нужна прошивка 0.9.4. Пороги калибровки и пароли остаются на устройстве.
+
+**PL** W zakładce System dostępne są stan czujników, wynik testu rozruchu, dziennik i raport diagnostyczny. Administrator może odpytać czujniki, przenieść 23 ustawienia przez JSON i zresetować Wi-Fi wybranego urządzenia. Wymaga wersji 0.9.4. Progi kalibracji i hasła pozostają na urządzeniu.
+
+**EN** System now shows sensor health, startup checks, events and a downloadable report. Admins can poll sensors, transfer 23 settings as JSON and reset Wi-Fi on the selected device. Requires firmware 0.9.4. Calibration thresholds and passwords remain on the device.
 # Changelog
 
 ## Zeref Comfort Air 0.2.5
