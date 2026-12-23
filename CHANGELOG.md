@@ -1,3 +1,11 @@
+## Zeref Comfort Air 0.4.1
+
+- RU · Zeref Thermal Test. Автономный цикл 105 минут, подтверждение, остановка, график, оценка и экспорт JSON.
+- PL · Zeref Thermal Test. Samodzielny cykl 105 minut, potwierdzenie, zatrzymanie, wykres, ocena i eksport JSON.
+- EN · Zeref Thermal Test. Standalone 105-minute cycle, confirmation, stop control, chart, estimate and JSON export.
+
+Requires firmware 0.10.1 for Thermal Test. Administrator commands and optional temperature reference from Recorder.
+
 ## Zeref Comfort Air 0.4.0
 
 - RU · Масштаб по данным, оси, жесты, выбор дат, сравнение дней, годовая история, оценка покрытия и ночные отчёты в CSV и JSON.

@@ -26,6 +26,10 @@
 
 Zeref Comfort Air is an ESPHome room monitor. The panel combines CO₂, particulate matter, VOC, NOx, temperature, humidity and presence readings. See the factor limiting the Zeref score, compare 24-hour particle levels, and adjust the LED ring, automatic lamp, quiet hours and radar. Select another device without leaving the panel. Russian, Polish and English are available. The language setting is shared with the device web interface.
 
+### Thermal Test
+
+With firmware 0.10.1, select **Light & sound → Thermal Test**. An administrator can prepare, confirm and stop the 105-minute test. Check the power limits first and supervise the entire cycle. The test measures air near SEN66. It cannot certify enclosure safety. Optionally compare a °C sensor from Recorder after the run. Export JSON before rebooting or starting again.
+
 ### Install with Marketplace
 
 Use an administrator account on Home Assistant 2026.12.2 or later. Pair each device through **ESPHome**. The panel uses those entities. Keep the device language selector enabled.
@@ -44,6 +48,10 @@ Already installed through Marketplace? Go to **Settings → Updates**, update th
 
 Zeref Comfort Air измеряет CO₂, концентрацию частиц, VOC, NOx, температуру и влажность, определяет присутствие. Панель показывает, что влияет на индекс воздуха, и сводку за сутки. Можно настроить кольцо, светильник, расписание тишины и радар. Одна панель обслуживает несколько датчиков. Выбор языка синхронизируется с веб-интерфейсом устройства.
 
+### Тест нагрева
+
+С прошивкой 0.10.1 открой **Свет и звук → Тест нагрева**. Администратор может подготовить, подтвердить и остановить тест. Проверь питание и наблюдай за всеми 105 минутами. SEN66 измеряет воздух, по этим данным нельзя судить о безопасности корпуса. После завершения можно выбрать эталон в °C из Recorder. Сохрани JSON до перезапуска или нового теста.
+
 ### Установка через Marketplace
 
 Нужны права администратора и Home Assistant от 2026.12.2. Подключите каждый датчик через **ESPHome**. Оставьте включённой сущность выбора языка.
@@ -61,6 +69,10 @@ Zeref Comfort Air измеряет CO₂, концентрацию частиц,
 [System · oprogramowanie 0.9.3](system.png) · [0.2.4](CHANGELOG.md)
 
 Zeref Comfort Air mierzy CO₂, stężenie pyłów, VOC, NOx, temperaturę i wilgotność oraz wykrywa obecność. Panel pokazuje, co wpływa na wynik jakości powietrza, oraz podsumowanie z ostatniej doby. Możesz sterować pierścieniem LED, lampką, trybem nocnym i radarem. Jeden panel obsługuje wiele urządzeń. Wybór języka jest wspólny dla panelu i strony urządzenia.
+
+### Test nagrzewania
+
+Z oprogramowaniem 0.10.1 wybierz **Światło i dźwięk → Test nagrzewania**. Administrator może przygotować, potwierdzić i zatrzymać test. Sprawdź zasilanie i nadzoruj cały cykl 105 minut. SEN66 mierzy powietrze. Test nie ocenia bezpieczeństwa obudowy. Po zakończeniu można wybrać czujnik odniesienia w °C z Recorder. Zapisz JSON przed restartem lub nowym testem.
 
 ### Instalacja przez Marketplace
 

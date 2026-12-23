@@ -4,17 +4,19 @@ from pathlib import Path
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 
+from .thermal import thermal
 from .control import Controller, KEY, alerts, control, ws
 
 DOMAIN = "zeref_comfort_air"
 PANEL = "zeref-comfort-air"
 ICON = "/zeref-assets/icon.js"
-ICON_URL = ICON + "?v=0.4.0"
+ICON_URL = ICON + "?v=0.4.1"
 MODULE = "/zeref-assets/panel.js"
 
 
 async def async_setup(hass, config):
     """Register the static file once per HA process, including across reloads."""
+    ws.async_register_command(hass, thermal)
     ws.async_register_command(hass, control)
     ws.async_register_command(hass, alerts)
     await hass.http.async_register_static_paths([
@@ -36,7 +38,7 @@ async def async_setup_entry(hass, entry):
         webcomponent_name="zeref-air-panel",
         sidebar_title="Zeref Comfort Air",
         sidebar_icon="zeref:comfort-air",
-        module_url=MODULE + "?v=0.4.0",
+        module_url=MODULE + "?v=0.4.1",
         embed_iframe=False,
         require_admin=False,
     )

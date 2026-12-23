@@ -19,13 +19,14 @@ hints[11]=['График за весь период. Ниже отчёты по 
 groups.push(['Климат','Klimat','Climate'],['Zeref Home','Zeref Home','Zeref Home'])
 hints[12]=['Выбирай только подходящие внешние устройства. Удали конфликтующие автоматизации. Правила работают в HA без открытой панели.','Wybierz odpowiednie urządzenia zewnętrzne. Usuń kolidujące automatyzacje. Reguły działają w HA po zamknięciu panelu.','Choose suitable external devices. Remove conflicting automations. Rules run in HA with the panel closed.']
 hints[13]=['Для групповых действий отметь комнаты. Во время OTA оставь вкладку открытой.','Zaznacz pokoje. Podczas OTA nie zamykaj karty.','Select rooms for group actions. Keep this tab open during OTA.']
+hints[14]=['Белая подсветка · SEN66','Białe światło · SEN66','White light · SEN66']
 function navigation99(main,make,i,page,go){
  const sections=[
   [['Воздух','Powietrze','Air'],[0,1,10,11]],
-  [['Свет и звук','Światło i dźwięk','Light & sound'],[2,3,4]],
+  [['Свет и звук','Światło i dźwięk','Light & sound'],[2,3,4,14]],
   [['Радар','Radar','Radar'],[5,8,6]],
   [['Устройство','Urządzenie','Device'],[9,7]]]
- if(groups.length>12)sections.splice(1,0,[['Дом','Dom','Home'],[13,12]])
+ if(groups[13])sections.splice(1,0,[['Дом','Dom','Home'],[13,12]])
  const nav=make(main,'nav','','nav99'),top=make(nav,'div','','main99'),sub=make(nav,'div','','sub99'),menu=make(nav,'select')
  menu.ariaLabel=['Перейти к разделу','Przejdź do sekcji','Go to section'][i]
  const tab=(parent,name,target,active)=>{
@@ -50,6 +51,197 @@ function file98(name,body,ext="csv"){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ext==='json'?body:'\ufeff'+body],{type:ext==='json'?'application/json':'text/csv;charset=utf-8'}))
  a.download='zeref-'+name+'.'+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
+// Thermal Test protocol v1. Keep this block identical in both panels.
+const thermalEnds=[900,1500,2100,2700,3300,5100,6300]
+function thermalReport(samples,complete,external){
+ const median=a=>{
+  const v=a.filter(Number.isFinite).sort((a,b)=>a-b),n=v.length
+  return n?(v[(n-1)>>1]+v[n>>1])/2:null
+ }
+ const phases=thermalEnds.map(end=>{
+  const rows=samples.filter(r=>r[0]>=end-300&&r[0]<end)
+  const half=split=>median(rows.filter(r=>(r[0]<end-150)===split).map(r=>r[1]))
+  const a=half(true),b=half(false),ref=rows.map(r=>r[4]).filter(Number.isFinite)
+  return {end,n:rows.length,temp:median(rows.map(r=>r[1])),rh:median(rows.map(r=>r[2])),
+   lux:median(rows.map(r=>r[3])),reference:ref.length>=8?median(ref):null,
+   stable:rows.length>=8&&a!=null&&b!=null&&Math.abs(a-b)<=.2,delta:null}
+ })
+ const base=phases[1],cool=phases[6]
+ const quality=!complete?'partial':phases.some(p=>!p.stable)?'unstable':
+  external&&phases.some(p=>p.reference==null)?'reference':
+  Math.abs(cool.temp-base.temp-(external?cool.reference-base.reference:0))>(external ? .4 : 1)?'drift':'ok'
+ if(quality==='ok')for(const p of phases.slice(2,6)){
+  const change=external?p.reference-base.reference:(cool.temp-base.temp)*(p.end-base.end)/(cool.end-base.end)
+  p.delta=Number((p.temp-base.temp-change).toFixed(2))
+ }
+ return {quality,phases}
+}
+function thermalUI(root,make,t,io,compact=false){
+ const box=make(root,'ha-card','','thermal101')
+ make(box,'h3','Zeref Thermal Test')
+ const state=make(box,'strong'),actions=make(box,'div','',compact?'thermalActions':'bar98')
+ const stop=make(actions,'button',t('Остановить','Zatrzymaj','Stop'),'thermalStop')
+ stop.dataset.thermal='stop'
+ const message=make(box,'div','','hint')
+ message.role='status'
+ let run='',records=[],refData=[],refError=false,refSeq=0,requestAt=0,pending='',last='',current
+ const post=async cmd=>{
+  if(!box.isConnected||!io.admin()||!io.live()||pending===cmd)return
+  pending=cmd
+  if(!cmd.startsWith('read-'))message.textContent=t('Жду ответа станции…','Czekam na stację…','Waiting for station…')
+  const snapshot=io.status()
+  try{
+   await io.send(cmd)
+   if(!cmd.startsWith('read-'))setTimeout(()=>{
+    if(box.isConnected&&io.status()===snapshot&&message.textContent)
+     message.textContent=t('Нет подтверждения от станции','Brak potwierdzenia stacji','No station confirmation')
+   },7000)
+  }catch{message.textContent=t('Нет ответа. Проверь связь и состояние станции.','Brak odpowiedzi. Sprawdź połączenie i stan stacji.','No reply. Check connection and station state.')}
+  finally{if(pending===cmd)pending=''}
+ }
+ stop.onclick=()=>post('stop-'+run)
+ if(compact)return ()=>{
+  const a=(io.status()||'').split(',')
+  box.hidden=a[1]!=='run'
+  run=a[0];stop.disabled=!io.live()||!io.admin()
+  state.textContent=io.station+' · '+Math.ceil((6300-Number(a[3]))/60)+' min'
+ }
+ const start=make(actions,'button')
+ start.dataset.thermal='start'
+ const hint=make(box,'div','','hint')
+ const safety=make(box,'div',t('105 мин под наблюдением. Проверь питание и допустимый режим. SEN66 измеряет воздух. Тест не подтверждает безопасность корпуса.','105 min pod nadzorem. Sprawdź zasilanie i dopuszczalne obciążenie. Pomiar powietrza SEN66 nie ocenia bezpieczeństwa obudowy.','Supervise for 105 min. Check power and load limits. SEN66 measures air temperature and cannot assess enclosure safety.'),'hint')
+ box.insertBefore(safety,actions)
+ const metrics=make(box,'div','','facts')
+ const values=[t('Температура','Temperatura','Temperature'),t('Влажность','Wilgotność','Humidity'),t('Освещённость','Oświetlenie','Illuminance')].map(label=>{
+  const el=make(metrics,'div');make(el,'small',label);return make(el,'strong')
+ })
+ const graph=make(box,'canvas');graph.width=720;graph.height=244
+ graph.style.cssText='display:block;width:100%;height:auto;margin:12px 0'
+ graph.setAttribute('role','img')
+ graph.setAttribute('aria-label',t('Температура по минутам','Temperatura w czasie','Temperature by minute'))
+ const tools=make(box,'div','','bar98')
+ const save=make(tools,'button','JSON')
+ const read=make(tools,'button',t('Загрузить ряд','Pobierz serię','Load samples'))
+ read.onclick=()=>{requestAt=Date.now();post('read-'+run)}
+ const reference=io.refs?make(tools,'select'):null
+ if(reference){
+  reference.ariaLabel=t('Внешняя температура','Temperatura zewnętrzna','Reference temperature')
+  make(reference,'option',t('Без эталона','Bez wzorca','No reference')).value=''
+  for(const [id,name] of io.refs)make(reference,'option',name).value=id
+  reference.onchange=async()=>{
+   const seq=++refSeq,id=reference.value
+   refData=[];refError=false;last='';paint()
+   if(!id)return
+   try{
+    const rows=await io.reference(id,Number(current[7]))
+    if(seq!==refSeq)return
+    refData=rows
+   }catch{if(seq===refSeq)refError=true}
+   last='';paint()
+  }
+ }
+ const result=make(box,'div','','headline')
+ result.setAttribute('role','status')
+ const details=make(box,'div')
+  make(box,'p',t('Сохрани JSON до перезагрузки или нового теста. Солнце, отопление, вентиляция и задержка датчиков влияют на оценку. Автокоррекция выключена.','Zapisz JSON przed restartem lub nowym testem. Słońce, ogrzewanie, wentylacja i opóźnienie czujników wpływają na wynik. Bez autokorekty.','Save JSON before reboot or another test. Sun, heating, ventilation and sensor lag affect results. No automatic correction.'),'hint')
+ const names=[t('Стабилизация','Stabilizacja','Stabilization'),t('Базовый уровень','Poziom bazowy','Baseline'),'25%','50%','75%','100%',t('Остывание','Chłodzenie','Cooling')]
+ const labels={
+  idle:t('Ожидание','Oczekiwanie','Idle'),done:t('Тест завершён','Test zakończony','Test complete'),
+  cancel:t('Остановлено','Zatrzymano','Stopped'),busy:t('Кольцо выключено или станция занята','Pierścień wyłączony lub stacja zajęta','Ring disabled or station busy'),
+  sensor:t('Нет свежих данных T, RH или lux','Brak świeżych danych T, RH lub lx','Missing fresh T, RH or lux'),
+  limit:t('Ограничение яркости','Limit jasności','Brightness limit'),timeout:t('Тайм-аут','Limit czasu','Timeout'),
+  storage:t('Ряд заполнен','Brak miejsca','Sample buffer full'),
+  partial:t('Неполный ряд','Niepełna seria','Incomplete series'),unstable:t('Мало точек или нет стабилизации','Za mało danych lub brak stabilizacji','Too few samples or unstable readings'),
+  reference:t('Недостаточно данных эталона','Za mało danych wzorca','Insufficient reference data'),
+  drift:t('Дрейф или недостаточное остывание','Dryf lub zbyt krótkie chłodzenie','Drift or insufficient cooling'),
+  ok:t('Оценка нагрева','Szacowany wzrost','Estimated warming')
+ }
+ const num=(n,d=1)=>Number.isFinite(n)?n.toFixed(d):'—'
+ const clock=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0')
+ function paint(){
+  const raw=io.status()||'',a=raw.split(','),series=io.series()||''
+  const valid=a.length===11&&/^\d+$/.test(a[0])&&io.live()
+  const active=valid&&a[1]==='run',admin=io.admin()
+  if(!valid){
+   stop.hidden=true;save.disabled=true
+   state.textContent=t('Нет связи или нужна прошивка 0.10.1','Brak połączenia lub wymagana wersja 0.10.1','Offline or firmware 0.10.1 required')
+   stop.disabled=start.disabled=read.disabled=true
+   last='';return
+  }
+  if(a[0]!==run){
+   run=a[0];records=[];refSeq++;refData=[];refError=false;requestAt=0
+   if(reference)reference.value=''
+  }
+  const [head,...rows]=series.split(';'),[session,first]=head.split(',')
+  if(session===run&&/^\d+$/.test(first)&&Number(first)<224){
+   rows.forEach((v,j)=>{
+    const [s,c,r,l]=v.split(',').map(Number)
+    if([s,c,r,l].every(Number.isFinite)&&s>=0&&s<6300&&Number(first)+j<224)
+     records[Number(first)+j]=[s,c/100,r/100,l/10]
+   })
+  }
+  const phase=Number(a[2]),sec=Number(a[3]),count=Number(a[6]),armed=a[9]!=='0'
+  safety.hidden=active||(!armed&&a[1]==='done')
+  stop.hidden=!active&&!armed;stop.disabled=!admin
+  start.hidden=active;start.disabled=!admin||a[8]!=='ready'
+  start.textContent=armed?t('Подтвердить запуск','Potwierdź start','Confirm start'):t('Подготовить тест','Przygotuj test','Prepare test')
+  start.onclick=()=>{
+   if(!armed)return post('arm-'+run)
+   if(confirm('Zeref Thermal Test · '+io.station+'\n105 min · '+num(+a[10]/10)+'%\n'+t('Питание проверено. Буду наблюдать за тестом. Начать?','Zasilanie sprawdzone. Będę nadzorować test. Uruchomić?','Power checked. I will supervise the test. Start?')))
+    post('start-'+run+'-'+a[9])
+  }
+  state.textContent=active?names[phase]+' · '+num(+a[4]/10)+'% · '+clock(thermalEnds[phase]-sec)+' / '+clock(6300-sec):
+   (labels[a[1]]||'—')+' · '+t('лимит','limit','limit')+' '+num(+(a[1]==='done'&&!armed?a[5]:a[10])/10)+'%'
+  if(!current||current.join(',')!==raw)message.textContent=''
+  current=a
+  hint.textContent=!admin?t('Управление доступно администратору','Sterowanie dla administratora','Administrator control only'):
+   active?t('Фаза · яркость · осталось в фазе / всего','Etap · jasność · pozostało w etapie / łącznie','Phase · brightness · remaining in phase / total'):
+   armed?t('Подтверди в течение 30 с','Potwierdź w ciągu 30 s','Confirm within 30 s'):labels[a[8]]||t('Лимит зафиксируется при запуске','Limit zostanie ustalony przy starcie','Limit is captured at start')
+  io.values().forEach((v,j)=>values[j].textContent=v)
+  const key=raw+'|'+series+'|'+admin
+  if(last===key)return
+  last=key
+  const samples=records.slice(0,count).filter(Boolean).map(row=>{
+   if(!reference?.value)return row
+   const ts=+a[7]+row[0],entry=refData.findLast(p=>p[0]<=ts)
+   return [...row,entry&&ts-entry[0]<=300?entry[1]:null]
+  })
+  const full=count===samples.length
+  if(!full&&admin&&!armed&&Date.now()-requestAt>35000){requestAt=Date.now();post('read-'+run)}
+  read.disabled=!count||!admin;save.disabled=!samples.length
+  if(reference)reference.disabled=active||!+a[7]||!count
+  const report=thermalReport(samples,full&&a[1]==='done',!!reference?.value)
+  result.textContent=(!count?t('Нет измерений','Brak pomiarów','No samples'):active?t('Измерения','Pomiary','Samples'):refError?labels.reference:labels[report.quality])+' · '+samples.length+'/'+count
+  if(report.quality==='ok')result.textContent+=' · Δ '+num(report.phases[5].delta,2)+' °C'
+  details.replaceChildren()
+  for(const [j,p] of report.phases.entries()){
+   const row=make(details,'div','','sysItem')
+   const caption=make(row,'span',names[j])
+   if(j>=2&&j<=5&&+a[5])make(caption,'small',' · '+num(Math.floor(+a[5]*(j-1)/4)/10)+'% LED')
+   make(row,'strong',num(p.temp,2)+' °C'+(p.delta==null?'':' · Δ '+num(p.delta,2)+' °C'))
+  }
+  save.onclick=()=>file98('thermal-'+run,JSON.stringify({station:io.station,run,reason:a[1],start_unix:+a[7]||null,limit_percent:+a[5]/10,
+   reference:reference?.value||null,expected:count,columns:['seconds','temperature_C','RH_percent','lux',...(reference?.value?['reference_C']:[])],samples,...report},null,2),'json')
+  const ctx=graph.getContext('2d')
+  ctx.clearRect(0,0,720,244)
+  const x=s=>80+s/6300*603,temps=samples.map(p=>p[1])
+  const low=temps.length?Math.min(...temps)-.1:0,high=temps.length?Math.max(...temps)+.1:1
+  const y=v=>195-(v-low)/(high-low)*166
+  ctx.font='24px sans-serif';ctx.fillStyle=getComputedStyle(box).color
+  ctx.fillText('°C',8,20)
+  if(temps.length){ctx.fillText(num(high),8,46);ctx.fillText(num(low),8,197)}
+  for(const [j,e] of thermalEnds.entries()){
+   if(j>=2&&j<=5){ctx.fillStyle='rgba(245,158,11,'+((j-1)*.07)+')';ctx.fillRect(x(thermalEnds[j-1]),24,x(e)-x(thermalEnds[j-1]),176)}
+   ctx.fillStyle=getComputedStyle(box).color;ctx.fillText(String(e/60),x(e)-14,229)
+  }
+  ctx.fillText('min',8,229);ctx.fillText('0',72,229)
+  ctx.strokeStyle='#08a4be';ctx.lineWidth=4;ctx.beginPath()
+  samples.forEach(([s,v],j)=>{if(!j||s-samples[j-1][0]>60)ctx.moveTo(x(s),y(v));else ctx.lineTo(x(s),y(v))})
+  ctx.stroke()
+ }
+ return paint
+}
+// End Thermal Test protocol
 function trend98(list){
  const ok=list.filter(p=>Number.isFinite(p[1])&&p[1]>0),last=ok.at(-1)
  if(!last)return {}
@@ -523,6 +715,7 @@ function home98(view,root,make,t){
 }
 
 groups.splice(9,0,['Система','System','System'])
+groups[14]=['Тест нагрева','Test nagrzewania','Thermal Test']
 hints[9]=['Обновления, расписание и сведения об устройстве','Aktualizacje, harmonogram i urządzenie','Updates, schedule and device information']
 const icons='gauge air-filter chart-line molecule-co2 blur blur-linear blur-radial blur-off flask-outline molecule thermometer water-percent home-thermometer brightness-6 weather-sunny text-box-outline'.split(' ')
 const groupIcons='air-filter chart-line lightbulb led-strip-variant weather-night motion-sensor radar cog-outline signal'.split(' ')
@@ -583,6 +776,15 @@ nav .active{color:var(--accent);border-color:currentColor}
 .ota .notes{white-space:pre-line;overflow-wrap:anywhere;line-height:1.55;border-left:3px solid var(--primary-color);padding:4px 12px;margin:12px 0}
 .ota a{color:var(--primary-color)}
 .ota progress{width:100%;accent-color:var(--primary-color)}
+.thermal101{padding:16px;overflow-wrap:anywhere;min-width:0}
+.thermal101[hidden],.thermal101 [hidden],.thermal101 .hint:empty{display:none!important}
+.thermal101 .bar98{margin:12px 0}.thermal101 .bar98 select{min-width:0;max-width:100%}
+.thermalActions{margin:8px 0}.thermal101 .thermalStop{padding:10px 18px;border-radius:12px;background:#b91c1c;color:white}
+.thermal101 .sysItem{margin:0;flex-wrap:wrap}
+.thermal101 .headline{font-weight:600;line-height:1.5;color:var(--accent)}
+.thermal101 .facts strong{display:block;font-variant-numeric:tabular-nums}
+.thermal101 canvas{max-width:680px}
+.thermal101 h3{padding:0 0 12px}
 .ota [hidden]{display:none!important}
 .maintenance{margin-top:14px;overflow-wrap:anywhere;line-height:1.45}
 .maintenance input[hidden],.maintenance p:empty,.maintenance [hidden]{display:none}
@@ -685,7 +887,7 @@ class Zeref extends HTMLElement{
   const langs=Object.keys(states).filter(k=>k.startsWith('select.')&&languages.every(l=>states[k].attributes.options?.includes(l))&&
    (this.cfg.language_entity===k||labels['Zeref UI language'].some(n=>[reg[k]?.original_name,states[k].attributes.friendly_name].some(x=>x?.endsWith(n)))));
   const lang=this.cfg.language_entity||(langs.length===1?langs[0]:null);
-  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.4.0 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
+  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.4.1 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
   const map={'Zeref UI language':lang}, ids=Object.keys(states).filter(k=>device(k)===device(lang));
   for(const [name,names] of Object.entries(labels)){
    const dom=rows.find(x=>x[4]===name)?.[1]||'sensor';
@@ -696,6 +898,7 @@ class Zeref extends HTMLElement{
   map['Zeref UI language']=lang;
   const system=['sensor/Zeref Occupancy ratio','update/Zeref Firmware','button/Zeref Check firmware','switch/Zeref Auto install','button/Zeref OTA cancel','time/Zeref OTA begin','time/Zeref OTA end']
   for(const name of ['last check','next check','release notes','countdown','history','hardware','esphome','uptime','ip','mac','size','pm backup','status'])system.push('sensor/Zeref OTA '+name)
+  system.push('sensor/Zeref Thermal status','sensor/Zeref Thermal series')
   system.push('button/Zeref Service probe','button/Zeref Service reset WiFi',...['health','boot','rollback','resets','action','events'].map(k=>'sensor/Zeref Service '+k))
   for(const key of system){
    const [domain,name]=key.split('/')
@@ -831,6 +1034,27 @@ l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
    navigation99(main,add,i,this.tab,j=>{this.tab=j;this.draw()})
    if(this.tab!==13)add(main,'div',hints[this.tab][i],'hint');const area=add(main,'section'),err=add(main,'div','','bad');err.setAttribute('role','alert');
    if(this.tab===10||this.tab===11)analytics98(area,add,t,i,(hours,active)=>recorder98(this.h,m,hours,active),this.tab===11,()=>[37,38].map(n=>this.h.states[m[rows[n][4]]]?.state),options100(this,m))
+   const device=this.registry.find(r=>r.entity_id===lang)?.device_id
+   const station=h.devices?.[device]
+   const statusId=m['sensor/Zeref Thermal status']
+   const external=this.tab!==14?[]:Object.entries(h.states).filter(([id,s])=>id.startsWith('sensor.')&&
+    s.attributes.device_class==='temperature'&&s.attributes.unit_of_measurement==='°C'&&
+    !this.registry.some(r=>r.entity_id===id&&r.device_id===device))
+   this.updates.push(thermalUI(main,add,t,{
+    station:(station?.name_by_user||station?.name||'Zeref')+' · '+lang,
+    admin:()=>!!this.h.user?.is_admin,live:()=>!!statusId&&this.h.states[lang]?.state!=='unavailable',
+    status:()=>this.h.states[statusId]?.state,series:()=>this.h.states[m['sensor/Zeref Thermal series']]?.state,
+    values:()=>[10,11,13].map(k=>val(this.h.states[m[rows[k][4]]],rows[k][4])),
+    send:command=>this.h.callWS({type:'zeref_comfort_air/thermal',entity:statusId,device,command}),
+    refs:external.map(([id,s])=>[id,s.attributes.friendly_name||id]),
+    reference:async(id,epoch)=>{
+     const from=new Date((epoch-300)*1000).toISOString()
+     const [history]=await this.h.callApi('GET','history/period/'+from+'?end_time='+new Date((epoch+6300)*1000).toISOString()+'&filter_entity_id='+encodeURIComponent(id))
+     if(!history?.length)throw Error()
+     return history.map(r=>[Date.parse(r.last_updated||r.last_changed)/1000,
+      r.attributes?.unit_of_measurement==='°C'&&Number.isFinite(Number(r.state))?Number(r.state):null])
+    }
+   },this.tab!==14))
    if(this.tab===12)climate98(this,area,add,t,m)
    if(this.tab===13)home98(this,area,add,t)
    if(this.tab===9){
@@ -1195,7 +1419,7 @@ function paintFirmware(){
     }
     el.ariaLabel=title;this.updates.push(()=>{const a=this.h.states[id];el.disabled=(['button','switch','select','time','number'].includes(d)&&!this.h.user?.is_admin&&[51,52,53,63,64,65].includes(rows.findIndex(r=>r[4]===k)))||!a||a.state==='unavailable'||this.h.states[lang]?.state==='unavailable';if(a)update(a)})
    }
-   add(main,'footer','Zeref HA 0.4.0  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
+   add(main,'footer','Zeref HA 0.4.1  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
   }
   this.updates.forEach(fn=>fn())
  }
