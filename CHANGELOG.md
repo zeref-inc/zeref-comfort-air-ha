@@ -1,3 +1,11 @@
+## Zeref Comfort Air 0.3.1
+
+- RU · Разделы объединены в группы, на телефоне доступно единое меню. Исправлены отступы, даты и масштаб графика истории.
+- PL · Sekcje w grupach i jedno menu na telefonie. Poprawiono odstępy, daty i skalę wykresu historii.
+- EN · Grouped navigation and one mobile menu. Improved card spacing, dates and history chart scale.
+
+Zeref Home · Компактные карточки комнат и сворачиваемые команды / Kompaktowe karty pomieszczeń i zwijane akcje / Compact room cards and collapsible actions.
+
 ## Zeref Comfort Air 0.3.0
 
 **RU** Графики Recorder и CSV, оценка динамики CO₂, ночные отчёты, Zeref Home и групповые действия. Администратор может настроить общие уведомления и автоматическое управление внешними устройствами. Правила изначально выключены. Для полного набора показателей используй прошивку 0.9.8.
