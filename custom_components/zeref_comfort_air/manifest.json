@@ -1,6 +1,11 @@
 {
   "domain": "zeref_comfort_air",
   "name": "Zeref Comfort Air",
+  "categories": [
+    "sensors.air_quality",
+    "sensors.motion_presence",
+    "sensors.temperature_humidity"
+  ],
   "codeowners": [
     "@zeref-inc"
   ],
@@ -12,6 +17,7 @@
   ],
   "documentation": "https://github.com/zeref-inc/zeref-comfort-air-ha#readme",
   "integration_type": "service",
+  "issue_tracker": "https://github.com/zeref-inc/zeref-comfort-air-ha/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "0.2.2",
@@ -22,6 +28,5 @@
         "project_name": "zeref.comfort_air"
       }
     }
-  ],
-  "issue_tracker": "https://github.com/zeref-inc/zeref-comfort-air-ha/issues"
+  ]
 }
