@@ -1,0 +1,21 @@
+name: HACS and source checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m compileall -q custom_components
+          python3 -m json.tool hacs.json
+          python3 -m json.tool custom_components/zeref_comfort_air/manifest.json
+          node --check custom_components/zeref_comfort_air/panel.js
+          node --check custom_components/zeref_comfort_air/icon.js
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration

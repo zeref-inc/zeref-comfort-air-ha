@@ -1,0 +1,358 @@
+(()=>{
+const [groups,rows,labels]=[[["Воздух", "Powietrze", "Air"], ["За сутки", "Doba", "24 hours"], ["Светильник", "Lampka", "Lamp"], ["Кольцо", "Pierścień", "Ring"], ["Ночь и звук", "Noc i dźwięk", "Night & sound"], ["Присутствие", "Obecność", "Presence"], ["Калибровка", "Kalibracja", "Calibration"], ["Диагностика", "Diagnostyka", "Diagnostics"], ["Зоны радара", "Strefy radaru", "Radar gates"]], [[0, "sensor", "Индекс качества воздуха", "Wskaźnik jakości powietrza", "Zeref Air Quality (prototype)"], [0, "sensor", "Качество воздуха", "Jakość powietrza", "Zeref air quality category"], [0, "sensor", "Основной фактор", "Główny czynnik", "Zeref air quality main reason"], [0, "sensor", "CO₂", "CO₂", "CO2"], [0, "sensor", "PM2.5", "PM2.5", "PM2.5"], [0, "sensor", "PM10", "PM10", "PM10"], [0, "sensor", "PM1.0", "PM1.0", "PM1.0"], [0, "sensor", "PM4.0", "PM4.0", "PM4.0"], [0, "sensor", "Индекс VOC", "Indeks VOC", "VOC index"], [0, "sensor", "Индекс NOx", "Indeks NOx", "NOx index"], [0, "sensor", "Температура воздуха", "Temperatura powietrza", "Air temperature"], [0, "sensor", "Относительная влажность", "Wilgotność względna", "Relative humidity"], [0, "sensor", "Микроклимат", "Komfort w pomieszczeniu", "Zeref room comfort"], [0, "sensor", "Освещённость", "Natężenie oświetlenia", "Illuminance"], [0, "sensor", "УФ-индекс", "Indeks UV", "UV index"], [0, "sensor", "Сводка по воздуху", "Podsumowanie jakości powietrza", "Zeref air quality summary"], [1, "sensor", "Среднее PM2.5 за период до 24 ч", "Średnia PM2.5 do 24 h", "PM2.5 rolling mean (up to 24h)"], [1, "sensor", "Среднее PM10 за период до 24 ч", "Średnia PM10 do 24 h", "PM10 rolling mean (up to 24h)"], [1, "sensor", "Время наблюдения за сутки", "Czas pomiarów w ciągu doby", "PM 24h data coverage"], [1, "sensor", "PM2.5 к ориентиру ВОЗ", "PM2.5 względem zaleceń WHO", "PM2.5 24h to WHO guideline"], [1, "sensor", "PM10 к ориентиру ВОЗ", "PM10 względem zaleceń WHO", "PM10 24h to WHO guideline"], [1, "sensor", "Сравнение с рекомендациями ВОЗ", "Porównanie z zaleceniami WHO", "WHO 24h PM guideline status"], [2, "switch", "Светильник при входе", "Lampka po wejściu", "Presence lamp"], [2, "switch", "Только в ночные часы", "Tylko w godzinach nocnych", "Lamp only during quiet hours"], [2, "number", "Яркость светильника", "Jasność lampki", "Lamp brightness"], [2, "number", "Время свечения", "Czas świecenia", "Lamp duration"], [2, "number", "Время отсутствия для нового запуска", "Czas nieobecności do ponownego włączenia", "Lamp rearm delay"], [2, "number", "Порог темноты", "Próg ciemności", "Lamp darkness threshold"], [3, "switch", "Питание кольца и светильника", "Włącznik pierścienia i lampki", "LED ring enabled"], [3, "sensor", "Состояние кольца", "Stan pierścienia", "LED ring status"], [3, "select", "Эффект кольца", "Efekt pierścienia", "Ring effect"], [3, "switch", "Индикация только при присутствии", "Sygnalizacja tylko przy obecności", "LED ring only on presence"], [3, "switch", "Автояркость индикации", "Automatyczna jasność sygnalizacji", "LED ring auto brightness"], [3, "number", "Ручная яркость индикации", "Ręczna jasność sygnalizacji", "LED ring brightness"], [3, "button", "Проверить цвета кольца", "Test kolorów pierścienia", "LED ring wire test"], [4, "switch", "Ночной режим", "Tryb nocny", "Quiet night mode"], [4, "sensor", "Состояние ночного режима", "Stan trybu nocnego", "Quiet night status"], [4, "time", "Начало ночи", "Początek nocy", "Quiet hours start"], [4, "time", "Конец ночи", "Koniec nocy", "Quiet hours end"], [4, "number", "Предел яркости индикации ночью", "Limit jasności sygnalizacji w nocy", "Quiet hours LED maximum brightness"], [4, "switch", "Звуковые предупреждения", "Alarmy dźwiękowe", "Buzzer enabled"], [4, "button", "Проверить звук", "Test dźwięku", "Buzzer test"], [5, "binary_sensor", "Присутствие человека", "Obecność osoby", "Presence"], [5, "sensor", "Расстояние до человека", "Odległość od osoby", "Presence distance"], [5, "binary_sensor", "Необработанный сигнал радара", "Surowy sygnał radaru", "Radar raw presence"], [5, "number", "Задержка определения отсутствия", "Opóźnienie wykrycia nieobecności", "Radar absence delay"], [5, "number", "Частота отчётов радара", "Częstotliwość raportów radaru", "Radar status frequency"], [5, "switch", "Краткие отчёты радара", "Skrócone raporty radaru", "Radar minimal output"], [6, "sensor", "Состояние калибровки", "Stan kalibracji", "Radar calibration status"], [6, "sensor", "Ход калибровки", "Postęp kalibracji", "Radar calibration progress"], [6, "sensor", "Состояние резервной копии", "Stan kopii zapasowej", "Radar backup status"], [6, "button", "Откалибровать радар", "Skalibruj radar", "Radar auto calibration"], [6, "button", "Сохранить текущие пороги", "Zapisz aktualne progi", "Radar save current thresholds"], [6, "button", "Восстановить пороги", "Przywróć progi", "Radar restore thresholds"], [7, "binary_sensor", "Датчик света доступен", "Czujnik światła dostępny", "Ambient light sensor available"], [7, "sensor", "Уровень Wi-Fi", "Siła sygnału Wi-Fi", "Wi-Fi RSSI"], [7, "sensor", "Свободная память ESP", "Wolna pamięć ESP", "ESP free heap"], [7, "sensor", "Время цикла ESP", "Czas pętli ESP", "ESP main loop time"], [7, "sensor", "Причина перезапуска ESP", "Przyczyna restartu ESP", "ESP reset reason"], [7, "sensor", "Прошивка радара", "Oprogramowanie radaru", "Radar firmware"], [7, "sensor", "Время с последнего пакета UART", "Czas od ostatniego pakietu UART", "Radar UART RX age"], [7, "switch", "Журнал UART радара", "Dziennik UART radaru", "Radar UART trace"], [7, "sensor", "Результат теста Wi-Fi", "Wynik testu Wi-Fi", "Radar Wi-Fi A-B result"], [7, "button", "Сравнить работу радара с Wi-Fi и без", "Test radaru z Wi-Fi i bez", "Radar Wi-Fi A-B test"], [7, "button", "Перезапустить устройство", "Uruchom ponownie", "Restart"], [7, "button", "Стереть настройки, Wi-Fi и копию радара", "Usuń ustawienia, Wi-Fi i kopię radaru", "Factory reset (erase Wi-Fi and preferences)"], [8, "sensor", "Энергия зоны G0", "Energia strefy G0", "Radar G0 energy"], [8, "sensor", "Энергия зоны G1", "Energia strefy G1", "Radar G1 energy"], [8, "sensor", "Энергия зоны G2", "Energia strefy G2", "Radar G2 energy"], [8, "sensor", "Энергия зоны G3", "Energia strefy G3", "Radar G3 energy"], [8, "sensor", "Энергия зоны G4", "Energia strefy G4", "Radar G4 energy"], [8, "sensor", "Энергия зоны G5", "Energia strefy G5", "Radar G5 energy"], [8, "sensor", "Энергия зоны G6", "Energia strefy G6", "Radar G6 energy"], [8, "sensor", "Энергия зоны G7", "Energia strefy G7", "Radar G7 energy"], [8, "sensor", "Энергия зоны G8", "Energia strefy G8", "Radar G8 energy"], [8, "sensor", "Энергия зоны G9", "Energia strefy G9", "Radar G9 energy"], [8, "sensor", "Энергия зоны G10", "Energia strefy G10", "Radar G10 energy"], [8, "sensor", "Энергия зоны G11", "Energia strefy G11", "Radar G11 energy"], [8, "sensor", "Энергия зоны G12", "Energia strefy G12", "Radar G12 energy"], [8, "sensor", "Энергия зоны G13", "Energia strefy G13", "Radar G13 energy"], [8, "sensor", "Энергия зоны G14", "Energia strefy G14", "Radar G14 energy"], [8, "sensor", "Энергия зоны G15", "Energia strefy G15", "Radar G15 energy"], [-1, "select", "Язык панели", "Język panelu", "Zeref UI language"]], {"Zeref Air Quality (prototype)": ["Индекс качества воздуха", "Wskaźnik jakości powietrza", "Zeref Air Quality (prototype)"], "Zeref air quality category": ["Качество воздуха", "Jakość powietrza", "Zeref air quality category"], "Zeref air quality main reason": ["Основной фактор", "Główny czynnik", "Zeref air quality main reason"], "CO2": ["CO₂", "CO₂", "CO2"], "PM2.5": ["PM2.5", "PM2.5", "PM2.5"], "PM10": ["PM10", "PM10", "PM10"], "PM1.0": ["PM1.0", "PM1.0", "PM1.0"], "PM4.0": ["PM4.0", "PM4.0", "PM4.0"], "VOC index": ["Индекс VOC", "Indeks VOC", "VOC index"], "NOx index": ["Индекс NOx", "Indeks NOx", "NOx index"], "Air temperature": ["Температура воздуха", "Temperatura powietrza", "Air temperature"], "Relative humidity": ["Относительная влажность", "Wilgotność względna", "Relative humidity"], "Zeref room comfort": ["Микроклимат", "Komfort w pomieszczeniu", "Zeref room comfort"], "Illuminance": ["Освещённость", "Natężenie oświetlenia", "Illuminance"], "UV index": ["УФ-индекс", "Indeks UV", "UV index"], "Zeref air quality summary": ["Сводка по воздуху", "Podsumowanie jakości powietrza", "Zeref air quality summary"], "PM2.5 rolling mean (up to 24h)": ["Среднее PM2.5 за период до 24 ч", "Średnia PM2.5 do 24 h", "PM2.5 rolling mean (up to 24h)"], "PM10 rolling mean (up to 24h)": ["Среднее PM10 за период до 24 ч", "Średnia PM10 do 24 h", "PM10 rolling mean (up to 24h)"], "PM 24h data coverage": ["Время наблюдения за сутки", "Czas pomiarów w ciągu doby", "PM 24h data coverage"], "PM2.5 24h to WHO guideline": ["PM2.5 к ориентиру ВОЗ", "PM2.5 względem zaleceń WHO", "PM2.5 24h to WHO guideline"], "PM10 24h to WHO guideline": ["PM10 к ориентиру ВОЗ", "PM10 względem zaleceń WHO", "PM10 24h to WHO guideline"], "WHO 24h PM guideline status": ["Сравнение с рекомендациями ВОЗ", "Porównanie z zaleceniami WHO", "WHO 24h PM guideline status"], "Presence lamp": ["Светильник при входе", "Lampka po wejściu", "Presence lamp"], "Lamp only during quiet hours": ["Только в ночные часы", "Tylko w godzinach nocnych", "Lamp only during quiet hours"], "Lamp brightness": ["Яркость светильника", "Jasność lampki", "Lamp brightness"], "Lamp duration": ["Время свечения", "Czas świecenia", "Lamp duration"], "Lamp rearm delay": ["Время отсутствия для нового запуска", "Czas nieobecności do ponownego włączenia", "Lamp rearm delay"], "Lamp darkness threshold": ["Порог темноты", "Próg ciemności", "Lamp darkness threshold"], "LED ring enabled": ["Питание кольца и светильника", "Włącznik pierścienia i lampki", "LED ring enabled"], "LED ring status": ["Состояние кольца", "Stan pierścienia", "LED ring status"], "Ring effect": ["Эффект кольца", "Efekt pierścienia", "Ring effect"], "LED ring only on presence": ["Индикация только при присутствии", "Sygnalizacja tylko przy obecności", "LED ring only on presence"], "LED ring auto brightness": ["Автояркость индикации", "Automatyczna jasność sygnalizacji", "LED ring auto brightness"], "LED ring brightness": ["Ручная яркость индикации", "Ręczna jasność sygnalizacji", "LED ring brightness"], "LED ring wire test": ["Проверить цвета кольца", "Test kolorów pierścienia", "LED ring wire test"], "Quiet night mode": ["Ночной режим", "Tryb nocny", "Quiet night mode"], "Quiet night status": ["Состояние ночного режима", "Stan trybu nocnego", "Quiet night status"], "Quiet hours start": ["Начало ночи", "Początek nocy", "Quiet hours start"], "Quiet hours end": ["Конец ночи", "Koniec nocy", "Quiet hours end"], "Quiet hours LED maximum brightness": ["Предел яркости индикации ночью", "Limit jasności sygnalizacji w nocy", "Quiet hours LED maximum brightness"], "Buzzer enabled": ["Звуковые предупреждения", "Alarmy dźwiękowe", "Buzzer enabled"], "Buzzer test": ["Проверить звук", "Test dźwięku", "Buzzer test"], "Presence": ["Присутствие человека", "Obecność osoby", "Presence"], "Presence distance": ["Расстояние до человека", "Odległość od osoby", "Presence distance"], "Radar raw presence": ["Необработанный сигнал радара", "Surowy sygnał radaru", "Radar raw presence"], "Radar absence delay": ["Задержка определения отсутствия", "Opóźnienie wykrycia nieobecności", "Radar absence delay"], "Radar status frequency": ["Частота отчётов радара", "Częstotliwość raportów radaru", "Radar status frequency"], "Radar minimal output": ["Краткие отчёты радара", "Skrócone raporty radaru", "Radar minimal output"], "Radar calibration status": ["Состояние калибровки", "Stan kalibracji", "Radar calibration status"], "Radar calibration progress": ["Ход калибровки", "Postęp kalibracji", "Radar calibration progress"], "Radar backup status": ["Состояние резервной копии", "Stan kopii zapasowej", "Radar backup status"], "Radar auto calibration": ["Откалибровать радар", "Skalibruj radar", "Radar auto calibration"], "Radar save current thresholds": ["Сохранить текущие пороги", "Zapisz aktualne progi", "Radar save current thresholds"], "Radar restore thresholds": ["Восстановить пороги", "Przywróć progi", "Radar restore thresholds"], "Ambient light sensor available": ["Датчик света доступен", "Czujnik światła dostępny", "Ambient light sensor available"], "Wi-Fi RSSI": ["Уровень Wi-Fi", "Siła sygnału Wi-Fi", "Wi-Fi RSSI"], "ESP free heap": ["Свободная память ESP", "Wolna pamięć ESP", "ESP free heap"], "ESP main loop time": ["Время цикла ESP", "Czas pętli ESP", "ESP main loop time"], "ESP reset reason": ["Причина перезапуска ESP", "Przyczyna restartu ESP", "ESP reset reason"], "Radar firmware": ["Прошивка радара", "Oprogramowanie radaru", "Radar firmware"], "Radar UART RX age": ["Время с последнего пакета UART", "Czas od ostatniego pakietu UART", "Radar UART RX age"], "Radar UART trace": ["Журнал UART радара", "Dziennik UART radaru", "Radar UART trace"], "Radar Wi-Fi A-B result": ["Результат теста Wi-Fi", "Wynik testu Wi-Fi", "Radar Wi-Fi A-B result"], "Radar Wi-Fi A-B test": ["Сравнить работу радара с Wi-Fi и без", "Test radaru z Wi-Fi i bez", "Radar Wi-Fi A-B test"], "Restart": ["Перезапустить устройство", "Uruchom ponownie", "Restart"], "Factory reset (erase Wi-Fi and preferences)": ["Стереть настройки, Wi-Fi и копию радара", "Usuń ustawienia, Wi-Fi i kopię radaru", "Factory reset (erase Wi-Fi and preferences)"], "Radar G0 energy": ["Энергия зоны G0", "Energia strefy G0", "Radar G0 energy"], "Radar G1 energy": ["Энергия зоны G1", "Energia strefy G1", "Radar G1 energy"], "Radar G2 energy": ["Энергия зоны G2", "Energia strefy G2", "Radar G2 energy"], "Radar G3 energy": ["Энергия зоны G3", "Energia strefy G3", "Radar G3 energy"], "Radar G4 energy": ["Энергия зоны G4", "Energia strefy G4", "Radar G4 energy"], "Radar G5 energy": ["Энергия зоны G5", "Energia strefy G5", "Radar G5 energy"], "Radar G6 energy": ["Энергия зоны G6", "Energia strefy G6", "Radar G6 energy"], "Radar G7 energy": ["Энергия зоны G7", "Energia strefy G7", "Radar G7 energy"], "Radar G8 energy": ["Энергия зоны G8", "Energia strefy G8", "Radar G8 energy"], "Radar G9 energy": ["Энергия зоны G9", "Energia strefy G9", "Radar G9 energy"], "Radar G10 energy": ["Энергия зоны G10", "Energia strefy G10", "Radar G10 energy"], "Radar G11 energy": ["Энергия зоны G11", "Energia strefy G11", "Radar G11 energy"], "Radar G12 energy": ["Энергия зоны G12", "Energia strefy G12", "Radar G12 energy"], "Radar G13 energy": ["Энергия зоны G13", "Energia strefy G13", "Radar G13 energy"], "Radar G14 energy": ["Энергия зоны G14", "Energia strefy G14", "Radar G14 energy"], "Radar G15 energy": ["Энергия зоны G15", "Energia strefy G15", "Radar G15 energy"], "Zeref UI language": ["Язык панели", "Język panelu", "Zeref UI language"], "UI Radar backup status": ["Состояние резервной копии · UI", "Stan kopii zapasowej · UI", "Radar backup status · UI"], "UI LED ring status": ["Состояние кольца · UI", "Stan pierścienia · UI", "LED ring status · UI"], "UI Radar calibration status": ["Состояние калибровки · UI", "Stan kalibracji · UI", "Radar calibration status · UI"], "UI Radar Wi-Fi A-B result": ["Результат теста Wi-Fi · UI", "Wynik testu Wi-Fi · UI", "Radar Wi-Fi A-B result · UI"], "UI Quiet night status": ["Состояние ночного режима · UI", "Stan trybu nocnego · UI", "Quiet night status · UI"], "UI Zeref air quality category": ["Качество воздуха · UI", "Jakość powietrza · UI", "Zeref air quality category · UI"], "UI Zeref air quality main reason": ["Основной фактор · UI", "Główny czynnik · UI", "Zeref air quality main reason · UI"], "UI Zeref room comfort": ["Микроклимат · UI", "Komfort w pomieszczeniu · UI", "Zeref room comfort · UI"], "UI WHO 24h PM guideline status": ["Сравнение с рекомендациями ВОЗ · UI", "Porównanie z zaleceniami WHO · UI", "WHO 24h PM guideline status · UI"], "UI Zeref air quality summary": ["Сводка по воздуху · UI", "Podsumowanie jakości powietrza · UI", "Zeref air quality summary · UI"]}];
+const languages=['Русский','Polski','English'];
+const fx=['Air Quality','Air Quality Pulse','Rainbow','Moving dot','Breathing','Off','RGB test'];
+const fxNames=[['Качество воздуха','Пульсация по качеству воздуха','Радуга','Бегущая точка','Дыхание','Выключено','Тест RGB'],['Jakość powietrza','Pulsowanie jakości powietrza','Tęcza','Ruchomy punkt','Oddech','Wyłączony','Test RGB'],fx];
+const hints=[
+['Нажми на показатель, чтобы открыть подробности.','Dotknij odczytu, aby zobaczyć szczegóły.','Select a reading for details.'],
+['Коэффициент выше 1 означает превышение ориентира ВОЗ. Учитывай полноту данных.','Wartość powyżej 1 przekracza zalecenie WHO. Sprawdź czas pomiarów.','A ratio above 1 exceeds the WHO guideline. Check the coverage first.'],
+['Кольцо должно быть включено. Темнота проверяется при входе. После запуска яркость светильника не зависит от ночного лимита.','Włącz pierścień. Pomiar światła następuje przy wejściu. Limit nocny nie dotyczy lampki.','Enable the ring first. Darkness is checked on entry. The lamp ignores the night brightness cap.'],
+['Изменение ручной яркости отключает автояркость. Выбор «Выключено» отключает и светильник.','Ręczna zmiana jasności wyłącza automatykę. Wyłączenie pierścienia wyłącza też lampkę.','Manual brightness disables auto brightness. Turning the ring off disables the lamp too.'],
+['Тест звука работает и ночью.','Test dźwięku działa również w nocy.','The buzzer test also works at night.'],
+['Задержка отсчитывается на самом радаре.','Opóźnienie jest ustawiane w radarze.','The radar handles the absence delay.'],
+['После запуска калибровки выйди за 15 секунд и оставь комнату пустой на 2 минуты. Успешная калибровка заменяет копию.','Po uruchomieniu wyjdź w ciągu 15 sekund na 2 minuty. Udana kalibracja nadpisuje kopię.','Leave within 15 seconds and keep the room empty for 2 minutes. Successful calibration replaces the backup.'],
+['Тест Wi-Fi на минуту отключает связь. Сброс удаляет Wi-Fi, настройки и резервную копию.','Test odłącza Wi-Fi na minutę. Reset usuwa Wi-Fi, ustawienia i kopię.','The test disconnects Wi-Fi for one minute. Factory reset erases Wi-Fi, settings and the backup.'],
+['Отключи краткие отчёты радара. Зоны G3–G15 по умолчанию отключены в Home Assistant.','Wyłącz skrócone raporty. Strefy G3–G15 są domyślnie wyłączone w Home Assistant.','Disable minimal reporting. Enable G3–G15 manually in Home Assistant.']];
+const icons='gauge air-filter chart-line molecule-co2 blur blur-linear blur-radial blur-off flask-outline molecule thermometer water-percent home-thermometer brightness-6 weather-sunny text-box-outline'.split(' ')
+const groupIcons='air-filter chart-line lightbulb led-strip-variant weather-night motion-sensor radar cog-outline signal'.split(' ')
+const css=`:host{display:block;color:var(--primary-text-color);font-family:var(--ha-font-family-body,var(--primary-font-family,inherit));font-size:var(--ha-font-size-m,14px);line-height:1.45;--accent:var(--primary-color,#03a9f4);--muted:var(--secondary-text-color,#777);--line:var(--divider-color,#ddd);--surface:var(--ha-card-background,var(--card-background-color,#fff))}
+*{box-sizing:border-box}
+.brief{margin-top:12px;padding:14px 18px}
+.headline,.bands{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.headline button{padding:0;min-height:30px;font-size:18px;font-weight:500;text-align:left}
+.grade,.here{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--primary-text-color);border-radius:14px;padding:3px 10px;font-weight:500}
+.explain{color:var(--muted);margin:3px 0 12px}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.facts[hidden]{display:none}.facts>div{overflow-wrap:anywhere}
+.facts>div+div{border-left:1px solid var(--line);padding-left:16px}
+.brief details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.brief summary{color:var(--accent);cursor:pointer;width:fit-content;font-weight:500}
+.brief details div{margin-top:8px}.bands span{padding:4px 8px;font-size:13px}
+@media(max-width:650px){.facts{grid-template-columns:1fr;gap:6px}.facts>div+div{border:0;padding:0}.facts>div{display:flex;justify-content:space-between;align-items:center;gap:8px}.facts>div div{text-align:right}.facts small{flex:0 0 37%}.brief{padding:12px}.headline button{font-size:16px}}
+
+main{max-width:1160px;margin:auto;padding:0 20px 32px}
+header,.row,nav,.top,.tile,label,.columns{display:flex;align-items:center;gap:12px}
+header{margin:8px 0 16px}h2,h3{font-weight:var(--ha-font-weight-medium,500);margin:0}h2{font-size:22px;flex:1}h3{font-size:18px;padding:17px 18px 10px}
+header svg{width:53px;height:48px;fill:currentColor}
+button,input,select{font:inherit;background:transparent;color:inherit;border:0;cursor:pointer;min-height:42px;padding:0 12px;border-radius:var(--ha-border-radius-md,10px)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+button:disabled,select:disabled,input:disabled{opacity:.55;cursor:default}
+input,select{background:var(--input-fill-color,var(--secondary-background-color,#eee));max-width:100%;border-radius:8px}
+input[type=number]{width:100px}label{max-width:100%;gap:5px}
+button:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.top,.columns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:stretch}
+ha-card{display:block;background:var(--surface);border:var(--ha-card-border-width,1px) solid var(--ha-card-border-color,var(--line));border-radius:var(--ha-card-border-radius,16px);box-shadow:var(--ha-card-box-shadow,none);min-width:0}
+.tile{text-align:left;width:100%;height:100%;padding:14px;border-radius:inherit;gap:11px}
+.tile ha-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:50%;background:color-mix(in srgb,currentColor 12%,transparent);color:var(--accent)}
+.tile span{overflow-wrap:anywhere}small,.hint{font-size:var(--ha-font-size-s,13px);color:var(--muted)}
+strong{display:block;font-size:19px;font-weight:var(--ha-font-weight-medium,500);font-variant-numeric:tabular-nums}
+nav{margin:14px 0 10px;overflow-x:auto;gap:2px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+nav button{white-space:nowrap;flex:1;color:var(--muted);font-weight:500;min-height:48px;border-radius:6px 6px 0 0;padding:0 10px;border-bottom:3px solid transparent}
+nav .active{color:var(--accent);border-color:currentColor}
+.hint{margin:12px 3px 16px}footer{text-align:center}
+.columns{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.row{margin:0 16px;min-height:51px;gap:10px;padding:5px 0;overflow-wrap:anywhere;flex-wrap:wrap}
+.row+.row{border-top:1px solid var(--line)}
+.row ha-icon{color:var(--state-icon-color,var(--muted));--mdc-icon-size:21px}
+.row span{flex:1 1 112px}
+.row button{color:var(--accent);font-weight:500;margin-left:auto}
+.row .value{color:inherit;font-weight:400;text-align:right;font-variant-numeric:tabular-nums;max-width:58%;padding:4px 0 4px 4px}
+.row .bad,.bad{color:var(--error-color,#db4437)}
+.row .switch{width:48px;position:relative;padding:0}
+.switch:before,.switch:after{content:'';position:absolute;top:50%;transform:translateY(-50%);border-radius:16px;transition:left .16s}
+.switch:before{width:36px;height:16px;background:var(--muted);opacity:.45;left:6px}
+.switch:after{width:20px;height:20px;left:4px;background:var(--surface);box-shadow:0 1px 4px #0005}
+.switch.active:before,.switch.active:after{background:var(--accent)}.switch.active:after{left:24px}
+@media(max-width:930px){.top{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.columns{grid-template-columns:1fr}main{padding:0 10px 24px}header{gap:9px}header svg{width:41px}h2{font-size:18px}header select{max-width:34%;padding:0 4px}.tile{padding:10px;gap:7px}.tile ha-icon{width:32px;height:32px;--mdc-icon-size:20px}.top{gap:8px}strong{font-size:16px}.row{margin:0 12px}.row .value{max-width:100%;flex-shrink:1}.row select{margin-left:auto}nav{scrollbar-width:none}}
+`;
+class Zeref extends HTMLElement{
+ constructor(){super();this.attachShadow({mode:'open'});this.tab=0;this.registry=[]}
+ setConfig(c){this.cfg=c;this.key='';this.map=null}
+ getCardSize(){return 12}
+ set hass(h){
+  this.h=h;
+  if(!this.fetched){this.fetched=true;h.callWS({type:'config/entity_registry/list'}).then(list=>{this.registry=list;this.map=null;this.draw()}).catch(()=>{})}
+  this.draw()
+ }
+ find(){
+  const h=this.h, states=h.states,reg=Object.fromEntries(this.registry.map(r=>[r.entity_id,r]));
+  const device=id=>reg[id]?.device_id||h.entities?.[id]?.device_id;
+  const langs=Object.keys(states).filter(k=>k.startsWith('select.')&&languages.every(l=>states[k].attributes.options?.includes(l))&&
+   (this.cfg.language_entity===k||labels['Zeref UI language'].some(n=>[reg[k]?.original_name,states[k].attributes.friendly_name].some(x=>x?.endsWith(n)))));
+  const lang=this.cfg.language_entity||(langs.length===1?langs[0]:null);
+  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.2.2 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
+  const map={'Zeref UI language':lang}, ids=Object.keys(states).filter(k=>device(k)===device(lang));
+  for(const [name,names] of Object.entries(labels)){
+   const dom=rows.find(x=>x[4]===name)?.[1]||'sensor';
+   const found=ids.find(k=>k.startsWith(dom+'.')&&names.includes(reg[k]?.original_name))||
+    ids.find(k=>k.startsWith(dom+'.')&&names.some(n=>{const f=states[k].attributes.friendly_name;return f===n||f?.endsWith(' '+n)}));
+   if(found)map[name]=found;
+  }
+  map['Zeref UI language']=lang;
+  this.map=map;this.key='';this.count=Object.keys(states).length;return true
+ }
+ draw(){
+  const h=this.h;if(!h||!this.cfg)return;
+  if((!this.map||this.count!==Object.keys(h.states).length)&&!this.find())return;
+  const m=this.map, lang=m['Zeref UI language'],i=Math.max(0,languages.indexOf(h.states[lang]?.state)),t=(...a)=>a[i];
+  
+  const key=i+'-'+this.tab+'-'+lang;
+  if(this.key!==key){
+   this.key=key;this.updates=[];const root=this.shadowRoot;root.replaceChildren();
+   const add=(parent,tag,txt='',cl='')=>{let e=document.createElement(tag);e.className=cl;e.textContent=txt;parent.append(e);return e};
+   add(root,'style',css);const main=add(root,'main'),head=add(main,'header');
+   head.innerHTML=`<svg viewBox="0 0 6950 6170" aria-label="Zeref"><g transform="translate(0 6170) scale(1 -1)" fill="currentColor"><path d="M3180 6123 c-233 -35 -320 -56 -480 -114 -300 -111 -618 -334 -828
+-582 -114 -134 -179 -234 -257 -392 -115 -232 -179 -457 -204 -719 -65 -664
+195 -1326 687 -1748 388 -333 866 -508 1353 -496 140 3 141 3 165 31 l24 28 0
+1169 0 1169 76 36 c196 95 310 306 276 511 -49 299 -359 483 -644 385 -185
+-64 -318 -254 -318 -456 0 -190 103 -356 270 -437 l70 -33 0 -1042 c0 -697 -3
+-1044 -10 -1048 -10 -6 -178 10 -212 21 -17 5 -18 26 -18 259 0 347 17 309
+-257 586 l-213 216 0 109 0 109 67 35 c174 90 275 282 245 465 -37 224 -226
+385 -453 385 -126 0 -241 -51 -327 -145 -62 -68 -98 -141 -114 -234 -33 -191
+76 -396 253 -479 l59 -27 0 -136 c0 -207 -8 -193 251 -454 l219 -221 0 -203 0
+-202 -22 7 c-62 19 -190 80 -273 129 -416 245 -722 666 -824 1136 -116 538 30
+1111 386 1515 343 388 829 591 1366 571 257 -9 448 -57 682 -172 510 -248 869
+-746 950 -1318 92 -648 -216 -1317 -778 -1690 -60 -40 -226 -127 -242 -127 -3
+0 -5 245 -5 544 l0 543 150 149 151 149 52 2 c94 3 138 13 189 40 132 72 208
+233 178 379 -47 232 -285 352 -504 255 -68 -30 -139 -102 -172 -174 -25 -53
+-29 -74 -29 -147 1 -72 5 -93 27 -136 l27 -51 -144 -143 c-105 -105 -150 -158
+-167 -195 l-23 -50 0 -630 c0 -621 0 -631 21 -675 43 -91 144 -160 235 -160
+121 0 359 120 584 295 99 77 282 266 365 377 272 364 415 829 397 1287 -14
+333 -78 586 -223 875 -255 506 -736 886 -1294 1021 -177 42 -297 55 -515 53
+-110 0 -211 -2 -225 -5z m444 -1026 c93 -71 103 -211 20 -289 -62 -58 -163
+-70 -232 -28 -56 34 -86 86 -90 154 -3 54 0 66 27 108 42 66 89 89 172 85 54
+-2 73 -7 103 -30z m907 -766 c47 -48 35 -119 -26 -148 -35 -17 -38 -17 -73 2
+-85 46 -52 173 46 175 13 0 37 -13 53 -29z m-1929 -67 c57 -29 96 -112 84
+-179 -4 -20 -23 -53 -43 -76 -60 -66 -151 -76 -219 -24 -46 35 -64 74 -64 136
+0 128 126 202 242 143z"/>
+<path d="M6458 2114 c-76 -18 -130 -46 -185 -97 -90 -83 -113 -155 -113 -357
+l0 -130 -125 0 -125 0 0 -145 0 -145 125 0 125 0 0 -610 0 -610 190 0 190 0 0
+610 0 610 170 0 170 0 0 145 0 145 -132 1 c-73 1 -150 0 -172 -1 l-38 -2 4
+104 c3 89 7 108 27 137 37 52 72 61 231 61 l140 0 0 150 0 150 -212 -1 c-145
+0 -231 -5 -270 -15z"/>
+<path d="M2105 1550 c-141 -30 -243 -86 -346 -189 -108 -109 -169 -222 -200
+-376 -28 -135 -23 -363 11 -470 40 -126 97 -222 185 -311 89 -90 167 -138 287
+-178 72 -24 88 -26 275 -26 193 0 200 1 282 30 162 56 299 177 371 325 21 44
+42 90 45 103 l6 22 -154 0 c-194 0 -211 -3 -238 -46 -89 -145 -352 -199 -522
+-106 -107 58 -169 159 -191 310 l-6 42 566 0 567 0 -6 143 c-6 169 -28 264
+-88 387 -77 155 -239 287 -414 335 -97 27 -319 29 -430 5z m320 -285 c107 -30
+184 -102 225 -211 38 -103 74 -94 -359 -94 l-379 0 9 40 c49 218 264 331 504
+265z"/>
+<path d="M4945 1560 c-140 -22 -265 -84 -369 -181 -175 -163 -255 -377 -243
+-649 7 -149 25 -225 82 -345 53 -110 112 -186 196 -250 143 -108 241 -135 494
+-135 173 0 192 2 263 26 187 62 346 206 412 374 34 86 43 81 -154 80 l-174 -2
+-28 -40 c-86 -123 -248 -181 -416 -148 -179 35 -274 144 -302 348 l-6 42 566
+0 567 0 -6 133 c-9 203 -45 324 -134 459 -83 126 -211 219 -368 268 -81 25
+-281 35 -380 20z m323 -314 c96 -44 168 -139 187 -248 l7 -38 -377 0 -377 0 7
+33 c14 64 68 158 118 203 70 63 143 85 272 81 85 -2 110 -7 163 -31z"/>
+<path d="M3909 1521 c-31 -10 -77 -32 -102 -50 -48 -33 -117 -114 -117 -137 0
+-8 -5 -14 -11 -14 -7 0 -8 33 -4 105 l6 105 -191 0 -190 0 0 -755 1 -755 194
+0 194 0 3 493 c3 484 3 493 25 533 30 56 80 98 148 123 47 18 78 21 195 21
+l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
+<path d="M40 1375 l0 -155 395 2 c217 2 395 1 395 -1 0 -2 -24 -29 -52 -60
+-29 -31 -165 -189 -303 -350 -137 -162 -292 -344 -342 -403 l-93 -108 0 -140
+0 -140 650 0 650 0 0 155 0 155 -396 0 c-386 0 -396 0 -383 19 13 18 319 381
+616 732 l143 168 0 141 0 140 -640 0 -640 0 0 -155z"/>
+</g>
+</svg>
+`;
+   add(head,'h2','Comfort Air');
+   const icon=(e,k)=>{const a=add(e,'ha-icon');a.setAttribute('icon','mdi:'+k);a.setAttribute('aria-hidden','true');return a}
+
+   const select=(parent,vals,texts,fn)=>{const a=add(parent,'select');vals.forEach((v,j)=>add(a,'option',texts[j]).value=v);a.onchange=()=>fn(a.value);return a};
+   const svc=async(id,fn,params={})=>{try{err.textContent='';await this.h.callService(id.split('.')[0],fn,{entity_id:id,...params})}catch(e){err.textContent=String(e.message||e)}};
+   const langSel=select(head,languages,languages,option=>svc(lang,'select_option',{option}));langSel.value=languages[i];langSel.ariaLabel='Language';
+   this.updates.push(()=>langSel.disabled=['unavailable','unknown'].includes(this.h.states[lang]?.state));
+   const top=add(main,'div','','top');
+   const info=id=>this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}));
+   const val=(s,metric)=>{if(!s||['unknown','unavailable'].includes(s.state))return '—';
+    if(s.state==='on')return t('Да','Tak','Yes');if(s.state==='off')return t('Нет','Nie','No');
+    const num=Number(s.state),idx=rows.findIndex(r=>m[r[4]]===s.entity_id);
+    const precision=idx===3?0:[13,14,19,20].includes(idx)?2:1;
+    if((metric===rows[0][4]||s.entity_id===m[rows[0][4]])&&Number.isFinite(num))return num.toLocaleString(['ru-RU','pl-PL','en-US'][i],{maximumFractionDigits:1})+' / 100';
+    const value=Number.isFinite(num)&&s.state!==''?num.toLocaleString(['ru-RU','pl-PL','en-US'][i],{maximumFractionDigits:precision}):s.state;
+    return value+(s.attributes.unit_of_measurement?' '+s.attributes.unit_of_measurement:'')};
+   for(const k of ['Zeref Air Quality (prototype)','CO2','PM2.5','Presence']){
+    const b=add(add(top,'ha-card'),'button','','tile');const n=rows.findIndex(r=>r[4]===k);
+    icon(b,n===42?'motion-sensor':icons[n]);const box=add(b,'span');add(box,'small',labels[k][i]);const v=add(box,'strong');b.onclick=()=>info(m[k]);b.disabled=!m[k];this.updates.push(()=>v.textContent=val(this.h.states[m[k]],k))
+   }
+   const grades=[
+    ['Очень плохое','Плохое','Умеренное','Хорошее','Отличное'],
+    ['Bardzo zła','Zła','Umiarkowana','Dobra','Doskonała'],
+    ['Very poor','Poor','Moderate','Good','Excellent']
+   ][i]
+   const summary=add(main,'ha-card','','brief')
+   const line=add(summary,'div','','headline')
+   const title=add(line,'button',t('Сводка по воздуху','Podsumowanie jakości powietrza','Air quality summary'))
+   const keySummary=rows[15][4]
+   const summaryId=m[keySummary]||m['UI '+keySummary]
+   title.disabled=!summaryId;title.onclick=()=>info(summaryId)
+   const badge=add(line,'span','','grade')
+   add(summary,'div',t('Индекс Zeref от 0 до 100. Чем выше балл, тем лучше воздух.','Indeks Zeref od 0 do 100. Im wyższy wynik, tym lepsza jakość powietrza.','The Zeref score ranges from 0 to 100. Higher scores mean better air quality.'),'explain')
+   const grid=add(summary,'div','','facts')
+   const facts=[t('Основной фактор','Główny czynnik','Main factor'),t('Частицы за 24 часа','Pyły w ciągu 24 h','Particles over 24 h'),t('Микроклимат','Komfort','Comfort')].map(label=>{
+    const col=add(grid,'div');add(col,'small',label);return add(col,'div')
+   })
+   const note=add(summary,'div','','note')
+   const details=add(summary,'details')
+   details.open=!!this.showScale
+   details.ontoggle=()=>{this.showScale=details.open}
+   add(details,'summary',t('Как рассчитывается индекс?','Jak obliczamy indeks?','How is the score calculated?'))
+   add(details,'div',t('Датчик отдельно оценивает PM2.5, PM10 и CO₂. Если доступны показатели VOC и NOx, они тоже участвуют. Итоговый балл равен самой низкой из этих оценок. Сравнение с рекомендациями ВОЗ за 24 часа показано отдельно.','Czujnik ocenia osobno PM2.5, PM10 i CO₂ oraz dostępne odczyty VOC i NOx. Najniższa ocena wyznacza wynik. Porównanie z zaleceniami WHO za 24 godziny jest oddzielne.','The device scores PM2.5, PM10 and CO₂ separately, plus VOC and NOx when available. The lowest score determines the result. The 24-hour WHO comparison is shown separately.'))
+   const bands=add(details,'div','','bands')
+   const segments=grades.map((grade,j)=>add(bands,'span',(j*20)+'–'+(j===4?'100':'<'+((j+1)*20))+' · '+grade))
+   this.updates.push(()=>{
+    const state=this.h.states[m[rows[0][4]]]?.state
+    const raw=state?.trim()?Number(state):NaN
+    const band=Number.isFinite(raw)&&raw>=0&&raw<=100?Math.min(4,Math.floor(raw/20)):-1
+    badge.textContent=band<0?t('Нет данных','Brak danych','No data'):grades[band]
+    segments.forEach((v,j)=>v.classList.toggle('here',j===band))
+    const local=this.h.states[m['UI '+keySummary]]
+    const reading=val(local&&!['unknown','unavailable'].includes(local.state)?local:this.h.states[m[keySummary]])
+    const parts=reading.split('|').map(v=>v.trim())
+    grid.hidden=parts.length!==3;note.hidden=!grid.hidden
+    note.textContent=grid.hidden?(reading==='—'?t('Нет данных для сводки','Brak danych do podsumowania','No summary data'):reading):''
+    facts.forEach((v,j)=>v.textContent=parts[j]||'—')
+   })
+   const nav=add(main,'nav');groups.forEach((g,j)=>{const tab=add(nav,'button',g[i],j===this.tab?'active':'');tab.setAttribute('aria-pressed',j===this.tab);tab.onclick=()=>{this.tab=j;this.draw()}});
+   add(main,'div',hints[this.tab][i],'hint');const area=add(main,'section'),err=add(main,'div','','bad');err.setAttribute('role','alert');
+   const cards=[]
+   const titles=[[['Микроклимат','Mikroklimat','Indoor climate'],['Состав воздуха','Skład powietrza','Air composition']],[],[],[],[],[],[],[],[]]
+   if([0,4,7,8].includes(this.tab))area.className='columns'
+   const getCard=(n)=>{
+    const section=this.tab===0?(n>=3&&n<=9?1:0):this.tab===4?+(n>=40):this.tab===7?+(n>=60):this.tab===8?+(n>=74):0
+    if(!cards[section]){
+     const card=cards[section]=add(area,'ha-card')
+     const extraTitle=this.tab===0?titles[0][section][i]:this.tab===4&&section?t('Звук','Dźwięk','Sound'):this.tab===7&&section?t('Сервис','Serwis','Service'):this.tab===8?(section?'G8 – G15':'G0 – G7'):groups[this.tab][i]
+     add(card,'h3',extraTitle)
+    }
+    return cards[section]
+   }
+   let missing=0;
+   for(const [g,d,ru,pl,k] of rows){
+    if(k===keySummary)continue
+    const extra=[[],[],['LED ring enabled','Illuminance','LED ring status','Quiet night status'],['Illuminance'],[],[],[],[],['Radar minimal output']];
+    if(g!==this.tab&&!extra[this.tab].includes(k))continue;
+    const id=m[k],title=labels[k][i],idx=rows.findIndex(r=>r[4]===k),row=add(getCard(idx),'div','','row');icon(row,icons[idx]||groupIcons[g]);add(row,'span',title);
+    if(!id){add(row,'small',t('Нет в HA','Brak w HA','Missing in HA'));missing++;continue}
+    const s=h.states[id];let el,update=()=>{};
+    if(d==='switch'){
+     el=add(row,'button','','switch');el.onclick=()=>svc(id,'toggle');update=a=>{let on=a.state==='on';el.classList.toggle('active',on);el.setAttribute('aria-pressed',String(on))}
+    }else if(d==='button'){
+     el=add(row,'button',t('Запустить','Uruchom','Run'));if(k.startsWith('Factory'))el.className='bad';
+     el.onclick=()=>{if(confirm(title+'?')&&(!k.startsWith('Factory')||prompt('RESET')==='RESET'))svc(id,'press')}
+    }else if(d==='select'){
+     el=select(row,fx,fxNames[i],option=>svc(id,'select_option',{option}));update=a=>el.value=a.state
+    }else if(d==='time'||d==='number'){
+     const box=add(row,'label');el=add(box,'input');el.type=d;const a=s.attributes;
+     if(d==='number'){for(const prop of ['step','min','max'])if(a[prop]!=null)el[prop]=a[prop];add(box,'small',a.unit_of_measurement||'')}
+     el.onchange=()=>{if(!el.value||!el.reportValidity())return;svc(id,'set_value',d==='time'?{time:el.value.length===5?el.value+':00':el.value}:{value:Number(el.value)})};
+     update=a=>{if(root.activeElement!==el)el.value=d==='time'?a.state.slice(0,5):isFinite(+a.state)?a.state:''}
+    }else{
+     el=add(row,'button','','value');el.onclick=()=>info(id);update=a=>{const loc=this.h.states[m['UI '+k]];el.textContent=val(loc&&!['unknown','unavailable'].includes(loc.state)?loc:a,k)}
+    }
+    el.ariaLabel=title;this.updates.push(()=>{const a=this.h.states[id];el.disabled=(['button','switch','select','time','number'].includes(d)&&!this.h.user?.is_admin&&[51,52,53,63,64,65].includes(rows.findIndex(r=>r[4]===k)))||!a||a.state==='unavailable'||this.h.states[lang]?.state==='unavailable';if(a)update(a)})
+   }
+   add(main,'footer','Zeref HA 0.2.2  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
+  }
+  this.updates.forEach(fn=>fn())
+  const nav=this.shadowRoot.querySelector('nav'),current=nav.querySelector('.active')
+  if(current&&nav.dataset.selected!==String(this.tab)){nav.dataset.selected=String(this.tab);nav.scrollLeft+=current.getBoundingClientRect().left-nav.getBoundingClientRect().left-(nav.clientWidth-current.offsetWidth)/2}
+ }
+}
+class Panel extends HTMLElement {
+ constructor(){
+  super()
+  const root=this.attachShadow({mode:'open'})
+  root.innerHTML=`<style>:host{display:block;height:100%;overflow:auto;background:var(--primary-background-color);color:var(--primary-text-color)}
+  header{display:flex;align-items:center;gap:12px;padding:8px 14px;background:var(--card-background-color);border-bottom:1px solid var(--divider-color);position:sticky;top:0;z-index:3}
+  select{max-width:70%;padding:10px;border:1px solid var(--divider-color);border-radius:12px;color:inherit;background:var(--card-background-color);font:inherit}
+  a{color:var(--primary-color,#03a9f4);text-decoration:none}.device{max-width:1120px;margin:auto;padding:12px 20px 0;font-size:13px;color:var(--secondary-text-color);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere}.device[hidden]{display:none}.device span{margin-right:12px}p{margin:28px;line-height:1.55}button{margin-left:auto;background:none;border:0;color:inherit;font-size:22px;cursor:pointer}</style>
+  <header><ha-menu-button></ha-menu-button><select aria-label="Zeref"></select><button aria-label="Refresh"><ha-icon icon="mdi:refresh"></ha-icon></button></header><div class="device" hidden><span></span> <a target="_blank" rel="noopener noreferrer"></a></div><p></p><div></div>`
+  this.menu=root.querySelector('ha-menu-button')
+  this.choice=root.querySelector('select')
+  this.msg=root.querySelector('p')
+  this.body=root.lastElementChild
+  this.device=root.querySelector('.device')
+  this.link=this.device.querySelector('a')
+  this.choice.onchange=()=>{this.selectedEntity=this.choice.value;this.render(true)}
+  root.querySelector('button').onclick=()=>this.refresh()
+  this.reg=[]
+ }
+ set narrow(v){this.menu.narrow=v}
+ connectedCallback(){if(this.h)this.refresh()}
+ disconnectedCallback(){this.seq=(this.seq||0)+1;this.sub?.();this.sub=null;this.started=false}
+ set hass(h){
+  this.h=h;this.menu.hass=h
+  if(!this.started&&this.isConnected)this.refresh()
+  if(this.states!==h.states||this.devices!==h.devices){this.devices=h.devices;this.states=h.states;this.render()}
+ }
+ async refresh(){
+  this.started=true
+  const seq=this.seq=(this.seq||0)+1
+  try{
+   const reg=await this.h.callWS({type:'config/entity_registry/list'})
+   if(seq!==this.seq)return
+   this.reg=reg;this.render(true)
+   if(!this.sub&&this.h.connection?.subscribeEvents){
+    const unsub=await this.h.connection.subscribeEvents(()=>this.refresh(),'entity_registry_updated')
+    if(seq!==this.seq)unsub();else this.sub=unsub
+   }
+  }catch{if(seq===this.seq)this.render(true)}
+ }
+ render(force=false){
+  const h=this.h,idx=['ru','pl','en'].indexOf(h.language),i=idx<0?2:idx
+  const devices=new Map()
+  for(const r of this.reg){
+   const id=r.entity_id,s=h.states[id]
+   if(!r.device_id||r.platform!=='esphome'||!id.startsWith('select.')||!s)continue
+   if(!labels['Zeref UI language'].some(n=>r.original_name===n||s.attributes.friendly_name?.endsWith(n)))continue
+   const dev=h.devices?.[r.device_id]
+   devices.set(id,dev?.name_by_user||dev?.name||s.attributes.friendly_name||id)
+  }
+  const sig=JSON.stringify([...devices])
+  if(force||sig!==this.sig){
+   this.sig=sig
+   this.choice.replaceChildren()
+   for(const [id,name] of devices){
+    const duplicate=[...devices.values()].filter(x=>x===name).length>1
+    this.choice.add(new Option(duplicate?name+' · '+id:name,id))
+   }
+   if(!devices.has(this.selectedEntity))this.selectedEntity=this.choice.value
+   this.choice.value=this.selectedEntity
+   this.choice.hidden=!devices.size
+   this.msg.hidden=!!devices.size
+   this.body.replaceChildren();this.card=null
+   if(this.selectedEntity){
+    const c=this.card=document.createElement('zeref-air-view')
+    c.fetched=true;c.registry=this.reg;c.setConfig({language_entity:this.selectedEntity})
+    this.body.append(c)
+   }
+  }
+  this.msg.textContent=['Подключи Zeref через ESPHome и включи сущность «Язык панели». Затем нажми ↻.','Dodaj Zeref przez ESPHome, włącz „Język panelu” i naciśnij ↻.','Connect Zeref via ESPHome, enable the Zeref UI language entity and press ↻.'][i]
+  this.device.hidden=!this.card
+  if(this.card){
+   const rec=this.reg.find(x=>x.entity_id===this.selectedEntity)
+   const dev=h.devices?.[rec?.device_id]
+   const lang=languages.indexOf(h.states[this.selectedEntity]?.state)
+   const loc=lang<0?i:lang
+   const brand=dev?.manufacturer?.toLowerCase()==='zeref'?'Zeref':dev?.manufacturer
+   const model=dev?.model==='comfort_air'?'Comfort Air':dev?.model
+   this.device.firstElementChild.textContent=[brand,model,dev?.sw_version?.split(' ')[0]].filter(Boolean).join(' · ')
+   this.link.hidden=true;this.link.removeAttribute('href')
+   try{
+    const url=new URL(dev?.configuration_url)
+    if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password){
+     this.link.href=url.href
+     this.link.textContent=['Открыть веб-панель','Otwórz panel WWW','Open web panel'][loc]
+     this.link.hidden=false
+    }
+   }catch{}
+   this.card.hass=h
+  }
+ }
+}
+if(!customElements.get('zeref-air-view'))customElements.define('zeref-air-view',Zeref)
+if(!customElements.get('zeref-air-panel'))customElements.define('zeref-air-panel',Panel)
+})();

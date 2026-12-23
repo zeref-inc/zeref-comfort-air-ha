@@ -1,0 +1,17 @@
+secrets.yaml
+secrets.yml
+.env*
+*.key
+*.pem
+*.bin
+*.elf
+*.tar
+*.zip
+.esphome/
+.storage/
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/
+.idea/
+ESPHome/zeref_components/

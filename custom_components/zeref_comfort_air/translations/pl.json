@@ -1,0 +1,19 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Zeref Comfort Air",
+        "description": "Dodać panel dla wszystkich urządzeń Zeref Comfort Air połączonych przez ESPHome?"
+      },
+      "confirm": {
+        "title": "Zeref Comfort Air",
+        "description": "Wykryto Zeref Comfort Air. Dodać jeden panel dla wszystkich urządzeń? Połącz każde urządzenie przez ESPHome, jeśli jeszcze nie zostało dodane."
+      }
+    },
+    "abort": {
+      "already_configured": "Panel już istnieje.",
+      "not_zeref": "Nieznany projekt ESPHome."
+    },
+    "flow_title": "{name}"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Zeref Comfort Air",
+        "description": "Add a sidebar panel for all Zeref Comfort Air devices connected via ESPHome?"
+      },
+      "confirm": {
+        "title": "Zeref Comfort Air",
+        "description": "Zeref Comfort Air detected. Add one sidebar panel for all devices? Pair each device separately through ESPHome if needed."
+      }
+    },
+    "abort": {
+      "already_configured": "Panel already configured.",
+      "not_zeref": "Unknown ESPHome project."
+    },
+    "flow_title": "{name}"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Zeref Comfort Air",
+        "description": "Добавить панель для всех датчиков Zeref Comfort Air, подключённых через ESPHome?"
+      },
+      "confirm": {
+        "title": "Zeref Comfort Air",
+        "description": "Обнаружен Zeref Comfort Air. Добавить одну панель для всех датчиков? Подключите каждый датчик через ESPHome, если ещё не сделали этого."
+      }
+    },
+    "abort": {
+      "already_configured": "Панель уже добавлена.",
+      "not_zeref": "Неизвестный проект ESPHome."
+    },
+    "flow_title": "{name}"
+  }
+}
