@@ -1,3 +1,19 @@
+## Zeref Comfort Air 0.3.0
+
+**RU** Графики Recorder и CSV, оценка динамики CO₂, ночные отчёты, Zeref Home и групповые действия. Администратор может настроить общие уведомления и автоматическое управление внешними устройствами. Правила изначально выключены. Для полного набора показателей используй прошивку 0.9.8.
+
+**PL** Wykresy Recorder, CSV, trend CO₂, raporty nocne, Zeref Home i operacje grupowe. Administrator może skonfigurować wspólne powiadomienia i sterowanie urządzeniami zewnętrznymi. Reguły są domyślnie wyłączone. Pełny zestaw danych wymaga wersji 0.9.8.
+
+**EN** Recorder charts, CSV, CO₂ trends, night reports, Zeref Home and group actions. Admins can opt in to shared notifications and external equipment control. Rules start disabled. Use firmware 0.9.8 for all metrics.
+
+## Zeref Comfort Air 0.2.7
+
+**RU** Исправлены отступы и переносы в обслуживании. Статусы выровнены по строкам, журнал событий вынесен в отдельную карточку. Сброс Wi-Fi отделён от обычных действий. Совместимо с прошивками 0.9.4 и 0.9.5.
+
+**PL** Poprawiono odstępy, układ przycisków i wiersze stanu. Dziennik zdarzeń ma osobną kartę, a reset Wi-Fi oddzielono od pozostałych działań. Zgodność z wersjami 0.9.4 i 0.9.5.
+
+**EN** Fixed maintenance spacing, responsive controls and status rows. Events have a separate card. Wi-Fi reset is separated from routine actions. Compatible with firmware 0.9.4 and 0.9.5.
+
 ## Zeref Comfort Air 0.2.6
 
 **RU** В разделе «Система» появились состояние датчиков, результат проверки загрузки, последние события и диагностический отчёт. Администратор может запросить показания, перенести 23 настройки в JSON и сбросить Wi-Fi выбранного устройства. Нужна прошивка 0.9.4. Пороги калибровки и пароли остаются на устройстве.

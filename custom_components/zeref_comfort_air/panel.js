@@ -13,7 +13,343 @@ const hints=[
 ['После запуска калибровки выйди за 15 секунд и оставь комнату пустой на 2 минуты. Успешная калибровка заменяет копию.','Po uruchomieniu wyjdź w ciągu 15 sekund na 2 minuty. Udana kalibracja nadpisuje kopię.','Leave within 15 seconds and keep the room empty for 2 minutes. Successful calibration replaces the backup.'],
 ['Тест Wi-Fi на минуту отключает связь. Сброс удаляет Wi-Fi, настройки и резервную копию.','Test odłącza Wi-Fi na minutę. Reset usuwa Wi-Fi, ustawienia i kopię.','The test disconnects Wi-Fi for one minute. Factory reset erases Wi-Fi, settings and the backup.'],
 ['Отключи краткие отчёты радара. Зоны G3–G15 по умолчанию отключены в Home Assistant.','Wyłącz skrócone raporty. Strefy G3–G15 są domyślnie wyłączone w Home Assistant.','Disable minimal reporting. Enable G3–G15 manually in Home Assistant.']];
-groups.push(['Система','System','System'])
+groups.push(['История','Historia','History'],['Ночной отчёт','Raport nocny','Night report'])
+hints[10]=['Варшава · выбери точку на графике. Прогноз по последним замерам.','Warszawa · wybierz punkt. Prognoza z ostatnich pomiarów.','Warsaw · select a point. Forecast uses recent readings.']
+hints[11]=['График за весь период. Ниже отчёты по часам ночного режима.','Wykres całego okresu. Poniżej raporty z godzin nocnych.','Chart covers the whole period. Night summaries use quiet hours.']
+groups.push(['Климат','Klimat','Climate'],['Zeref Home','Zeref Home','Zeref Home'])
+hints[12]=['Выбирай только подходящие внешние устройства. Удали конфликтующие автоматизации. Правила работают в HA без открытой панели.','Wybierz odpowiednie urządzenia zewnętrzne. Usuń kolidujące automatyzacje. Reguły działają w HA po zamknięciu panelu.','Choose suitable external devices. Remove conflicting automations. Rules run in HA with the panel closed.']
+hints[13]=['Для групповых действий отметь комнаты. Во время OTA оставь вкладку открытой.','Zaznacz pokoje. Podczas OTA nie zamykaj karty.','Select rooms for group actions. Keep this tab open during OTA.']
+const measures=[3,4,5,10,11,8,9,0,6,7,13,14,42],units=['ppm','µg/m³','µg/m³','°C','%','','','/ 100','µg/m³','µg/m³','lx','UV','%']
+function file98(name,body){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+body],{type:'text/csv;charset=utf-8'}))
+ a.download='zeref-'+name+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+function trend98(list){
+ const ok=list.filter(p=>Number.isFinite(p[1])&&p[1]>0),last=ok.at(-1)
+ if(!last)return {}
+ let seq=[last]
+ for(let j=ok.length-2;j>=0&&last[0]-ok[j][0]<=1800&&seq[0][0]-ok[j][0]<=420;j--)seq.unshift(ok[j])
+ let rate
+ if(seq.length>=4){
+  const x=seq.map(p=>(p[0]-last[0])/60),mx=x.reduce((s,n)=>s+n,0)/x.length
+  rate=seq.reduce((s,p,i)=>s+(x[i]-mx)*p[1],0)/x.reduce((s,n)=>s+(n-mx)**2,0)
+ }
+ let vent,events=[]
+ for(let j=3;j<ok.length;j++){
+  const a=ok[j-3],b=ok[j],delta=a[1]-b[1]
+  if(b[0]-a[0]===900&&delta>=100&&delta>=a[1]*.1){
+   vent=[b[0],delta,Math.round(100*delta/a[1]),a[1],b[1]]
+   if(!events.length||b[0]-events.at(-1)[0]>=900)events.push(b)
+  }
+ }
+ return {last,rate,vent,events}
+}
+function analytics98(root,make,t,lang,source,night,quiet){
+ const locale=['ru-RU','pl-PL','en-GB'][lang],fmt=v=>Number.isFinite(v)?v.toLocaleString(locale,{maximumFractionDigits:1}):'—'
+ const date=v=>new Date(v*1000).toLocaleString(locale,{timeZone:'Europe/Warsaw',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})
+ const line=(parent,n,v)=>{const row=make(parent,'div','','sysItem');make(row,'span',n);return make(row,'strong',v)}
+ const card=make(root,'ha-card','','ac98'),bar=make(card,'div','','bar98'),metric=make(bar,'select')
+ metric.ariaLabel=t('Показатель','Parametr','Metric')
+ measures.forEach((k,i)=>make(metric,'option',rows[k][lang+2]).value=i)
+ const pair=make(bar,'select')
+ pair.ariaLabel=t('Сравнить','Porównaj','Compare')
+ make(pair,'option',pair.ariaLabel+'…').value=0
+ measures.forEach((k,i)=>make(pair,'option',rows[k][lang+2]).value=i+1)
+ const range=make(bar,'select');range.ariaLabel=t('Период','Okres','Range')
+ for(const n of night?[24,168,720]:[1,6,24,168,720])make(range,'option',n<24?n+t(' ч',' godz.',' h'):n/24+t(' дн.',' dni',' d')).value=n
+ range.value=night?'168':'24'
+ const reload=make(bar,'button',t('Обновить','Odśwież','Refresh')),csv=make(bar,'button','CSV')
+ const status=make(card,'div','','hint'),plot=make(card,'div'),below=make(root,'div','','grid98')
+ let records=[],recent=[],step=300,serial=0,end=0
+ function render(){
+  plot.replaceChildren();below.replaceChildren()
+  const k=+metric.value+1,unit=units[k-1],a=records.filter(p=>Number.isFinite(p[k])),y=a.map(p=>p[k])
+  const mean=v=>v.length?v.reduce((s,x)=>s+x,0)/v.length:null
+  const val=v=>fmt(v)+' '+unit
+  if(!a.length)make(plot,'p',t('Пока нет измерений','Brak pomiarów','No samples yet'))
+  else{
+   const lo=Math.min(...y),hi=Math.max(...y),start=end-range.value*3600
+   const canvas=make(plot,'canvas');canvas.width=1600;canvas.height=360;canvas.style.width='100%';canvas.style.height='175px'
+   const c=canvas.getContext('2d');c.scale(2,2);c.strokeStyle=getComputedStyle(card).color;c.globalAlpha=.12
+   for(let j=0;j<=4;j++){c.beginPath();c.moveTo(0,10+j*40);c.lineTo(800,10+j*40);c.stroke()}
+   const xPos=p=>5+790*(p[0]-start)/(end-start)
+   const scale=(v,min,max)=>max===min?90:170-160*(v-min)/(max-min)
+   const zones={1:[800,1000],2:[15,20],5:[40,60]}
+   if(zones[k]&&hi>lo){
+    const [l,h]=zones[k]
+    let top=10
+    for(const [v,col] of [[h,k===5?'#e7a731':'#e65c54'],[l,k===5?'#0caa76':'#e7a731'],[lo,k===5?'#e7a731':'#0caa76']]){
+     const z=Math.min(170,Math.max(10,scale(v,lo,hi)));c.fillStyle=col;c.globalAlpha=.12;c.fillRect(0,top,800,z-top);top=z
+    }
+   }
+   for(const p of records)if(p[13]>0){c.fillStyle='#8854ce';c.globalAlpha=.55;c.fillRect(xPos(p),174,790*step/(end-start),5)}
+   const drawSeries=(points,j,min,max,color)=>{
+    c.globalAlpha=1;c.lineWidth=2.6;c.strokeStyle=color;c.fillStyle=color
+    let prev
+    for(const p of points){
+     const x=xPos(p),z=scale(p[j],min,max)
+     if(prev&&p[0]-prev[0]<=step*1.1){c.beginPath();c.moveTo(prev[1],prev[2]);c.lineTo(x,z);c.stroke()}
+     c.beginPath();c.arc(x,z,points.length>400?1:2.4,0,Math.PI*2);c.fill();prev=[p[0],x,z]
+    }
+   }
+   drawSeries(a,k,lo,hi,getComputedStyle(csv).color)
+   const second=Number(pair.value),b=records.filter(p=>Number.isFinite(p[second])),other=b.map(p=>p[second])
+   if(second&&b.length)drawSeries(b,second,Math.min(...other),Math.max(...other),'#ed8d27')
+   for(const v of trend98(records).events||[]){c.fillStyle='#009688';c.fillRect(xPos(v),3,4,8)}
+   make(plot,'p',t('Фиолетовый внизу — присутствие. Зелёные отметки — резкое снижение CO₂.','Fiolet na dole oznacza obecność. Zielone znaczniki to spadek CO₂.','Purple below marks presence. Green ticks mark CO₂ drops.')+(second?t(' Оранжевая линия со своей шкалой.',' Pomarańczowa linia ma osobną skalę.',' Orange uses an independent scale.'):''))
+   if(zones[k])make(plot,'p',t('Границы цветовых зон','Granice stref','Zone boundaries')+' · '+zones[k].join(' / ')+' '+unit)
+   const point=line(plot,date(start),date(end))
+   const pick=x=>{const target=start+(end-start)*x;const p=a.reduce((b,p)=>Math.abs(p[0]-target)<Math.abs(b[0]-target)?p:b);point.previousElementSibling.textContent=date(p[0]);point.textContent=val(p[k])+(second?' · '+fmt(p[second])+' '+units[second-1]:'')}
+   canvas.onpointermove=e=>pick(e.offsetX/canvas.clientWidth);canvas.onclick=canvas.onpointermove
+   line(plot,t('Мин. / среднее / макс.','Min. / średnia / maks.','Min / mean / max'),[lo,mean(y),hi].map(fmt).join(' / ')+' '+unit)
+  }
+  csv.disabled=!records.length
+  csv.onclick=()=>file98('air','UTC,CO2_ppm,PM25_ug_m3,PM10_ug_m3,T_C,RH_pct,VOC,NOx,Zeref,PM1,PM4,lx,UV,presence_pct\n'+records.map(p=>[new Date(p[0]*1000).toISOString(),...p.slice(1).map(v=>Number.isFinite(v)?+v.toFixed(2):'')].join(',')).join('\n'))
+  const info=(title)=>{const box=make(below,'ha-card');make(box,'h3',title);return box}
+  if(night){
+   const [from,to]=quiet().map((s,i)=>/^\d\d:\d\d/.test(s||'')?s.slice(0,5):i?'07:00':'22:00')
+   const nights=new Map(),tz=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+   for(const p of records){
+    const stamp=tz.format(new Date(p[0]*1000)),clock=stamp.slice(-5),ymd=stamp.slice(0,10)
+    if(!(from<to?clock>=from&&clock<to:clock>=from||clock<to))continue
+    const key=new Date(Date.parse(ymd)-(clock<from?86400000:0)).toISOString().slice(0,10)
+    if(!nights.has(key))nights.set(key,[])
+    nights.get(key).push(p)
+   }
+   const report=info(t('Ночной отчёт','Raport nocny','Night report')+' · '+from+' – '+to),out=[]
+   make(report,'p',t('Средние за доступные интервалы. Дата начала ночи, Варшава.','Średnie z dostępnych przedziałów. Data początku nocy, Warszawa.','Available interval means. Night start date, Warsaw.'))
+   for(const [key,pts] of [...nights].reverse()){
+    const data=j=>pts.map(p=>p[j]).filter(Number.isFinite),co=data(1)
+    const stats=[mean(co),co.length?Math.max(...co):null,mean(data(2)),mean(data(4)),mean(data(5)),co.filter(x=>x>=1000).length*step/60,co.length*step/60,mean(data(11)),mean(data(8)),trend98(pts).events?.length||0]
+    out.push([key,...stats.map(x=>x===null?'':+x.toFixed(2))])
+    const box=info(key)
+    line(box,t('Средний / пик CO₂','Średnie / maks. CO₂','Mean / peak CO₂'),fmt(stats[0])+' / '+fmt(stats[1])+' ppm')
+    line(box,t('Освещённость','Oświetlenie','Illuminance'),fmt(stats[7])+' lx')
+    line(box,'Zeref',fmt(stats[8])+' / 100')
+    if(step<=300)line(box,t('Снижения CO₂','Spadki CO₂','CO₂ drops'),stats[9])
+    line(box,'PM2.5',fmt(stats[2])+' µg/m³');line(box,'°C / %',fmt(stats[3])+' / '+fmt(stats[4]))
+    line(box,t('CO₂ ≥ 1000 / измерено, мин','CO₂ ≥ 1000 / pomiar, min','CO₂ ≥ 1000 / sampled, min'),co.length?stats[5]+' / '+stats[6]:'—')
+   }
+   if(!out.length)make(report,'p',t('Нет ночных данных','Brak danych nocnych','No night data'))
+   else make(report,'button',t('Ночи · CSV','Noce · CSV','Nights · CSV')).onclick=()=>file98('night','date,CO2_mean,CO2_max,PM25,T_C,RH_pct,above_1000_min,sampled_min,lux,mean_score,CO2_drops_15m\n'+out.join('\n'))
+   return
+  }
+  const co=info(t('Динамика CO₂','Trend CO₂','CO₂ trend')),air=info(t('Проветривание','Wietrzenie','Ventilation'))
+  const {last,rate,vent}=trend98(recent)
+  if(last&&end-last[0]<=900&&Number.isFinite(rate)){
+   const prediction=last[1]+rate*30
+   line(co,t('Тренд','Trend','Trend'),fmt(rate*60)+t(' ppm/ч',' ppm/godz.',' ppm/h'))
+   if(prediction>=350&&prediction<=40000)line(co,t('Через 30 минут','Za 30 minut','In 30 minutes'),'≈ '+fmt(prediction)+' ppm')
+   if(rate>0&&last[1]<1000&&prediction>=1000)line(co,'1000 ppm','≈ '+Math.ceil((1000-last[1])/rate)+' min')
+   make(co,'p',t('Линейная оценка по последним 15–30 минутам.','Szacunek liniowy z ostatnich 15–30 minut.','Linear estimate from the last 15–30 minutes.'))
+   make(air,'p',last[1]>=1000||prediction>=1000?t('Проверь вентиляцию и качество воздуха снаружи перед проветриванием.','Przed wietrzeniem sprawdź wentylację i jakość powietrza na zewnątrz.','Check ventilation and outdoor air before airing.'):t('Следи за динамикой CO₂.','Obserwuj trend CO₂.','Monitor the CO₂ trend.'))
+  }else make(co,'p',t('Нужны 4 свежих пятиминутных замера.','Potrzeba 4 świeżych pomiarów co 5 minut.','Waiting for four recent 5-minute readings.'))
+  if(rate<0&&last[1]>800&&end-last[0]<=900&&(last[1]-800)/-rate<=60)line(co,'↘ 800 ppm','≈ '+Math.ceil((last[1]-800)/-rate)+' min')
+  if(vent&&vent[4]>500){
+   line(air,t('Оценка обмена','Szacowana wymiana','Estimated air changes'),fmt(4*Math.log((vent[3]-420)/(vent[4]-420)))+' h⁻¹')
+   make(air,'p',t('Модель без источников CO₂, при равномерном смешении и 420 ppm снаружи.','Model bez źródeł CO₂, pełne wymieszanie i 420 ppm na zewnątrz.','Assumes no CO₂ sources, perfect mixing and 420 ppm outdoors.'))
+  }
+  if(vent)line(air,date(vent[0]),'−'+fmt(vent[1])+' ppm · −'+vent[2]+'%')
+  make(air,'p',t('Ищем снижение CO₂ за 15 минут на 10% и 100 ppm за последние сутки. Причина неизвестна.','Szukamy spadku CO₂ o 10% i 100 ppm w 15 minut w ostatniej dobie. Przyczyna nieznana.','Looks for a 10% and 100 ppm CO₂ drop in 15 minutes within 24 h. Cause unknown.'))
+ }
+ async function load(){
+  const n=++serial,h=+range.value;end=0;csv.disabled=true;plot.replaceChildren();below.replaceChildren();status.textContent=t('Загрузка…','Ładowanie…','Loading…')
+  try{
+   const res=await source(h,()=>n===serial&&root.isConnected)
+   if(n!==serial)return
+   end=res.now;step=res.step||300;records=res.list.filter(p=>p[0]>=end-h*3600&&p[0]<=end);recent=res.recent||res.list
+   status.textContent=(res.warning?t('Проверь Flash. ','Sprawdź pamięć. ','Check storage. '):'')+date(end)+' · '+(step===30?'30 s':step/60+' min')+' · '+records.length+t(' интервалов',' przedziałów',' intervals')
+   render()
+  }catch{if(n===serial)status.textContent=t('История недоступна. Проверь время и источник данных.','Historia niedostępna. Sprawdź czas i źródło danych.','History unavailable. Check clock and data source.')}
+ }
+ range.onchange=reload.onclick=load;pair.onchange=metric.onchange=()=>{if(end)render()};load()
+}
+async function recorder98(h,m,hours,active){
+ const now=Math.floor(Date.now()/1000),ids=measures.map(n=>n===42?m["sensor/Zeref Occupancy ratio"]:m[rows[n][4]])
+ const read=async(big,count)=>{
+  const result=await h.callWS({type:'recorder/statistics_during_period',statistic_ids:ids.filter(Boolean),period:big?'hour':'5minute',types:['mean'],start_time:new Date((now-count*3600)*1000).toISOString(),end_time:new Date(now*1000).toISOString(),units:{temperature:'°C'}})
+  const map=new Map()
+  ids.forEach((id,j)=>{for(const r of result[id]||[]){
+   if(!Number.isFinite(r.mean))continue
+   const t=Math.floor(r.start/1000);if(!map.has(t))map.set(t,[t,...Array(13).fill(null)])
+   map.get(t)[j+1]=r.mean
+  }})
+  return [...map.values()].sort((a,b)=>a[0]-b[0])
+ }
+ const recent=await read(false,24);if(!active())throw Error()
+ if(hours===1&&h.callApi){
+  try{
+   const from=now-3600
+   const response=await h.callApi('GET','history/period/'+new Date(from*1000).toISOString()+'?minimal_response&no_attributes&filter_entity_id='+encodeURIComponent(ids.filter(Boolean).join(',')))
+   const buckets=new Map()
+   for(const series of response){
+    const j=ids.indexOf(series[0]?.entity_id)
+    if(j<0)continue
+    for(const entry of series){
+     const dt=Date.parse(entry.last_changed)/1000,v=Number(entry.state)
+     if(!Number.isFinite(dt)||!Number.isFinite(v)||dt<from||dt>now)continue
+     const ts=Math.floor(dt/30)*30
+     if(!buckets.has(ts))buckets.set(ts,[ts,...Array(13).fill(null)])
+     buckets.get(ts)[j+1]=v
+    }
+   }
+   if(buckets.size)return {now,recent,step:30,list:[...buckets.values()].sort((a,b)=>a[0]-b[0])}
+  }catch{}
+ }
+ const step=hours<=24?300:hours===168?1800:7200
+ if(hours<=24)return {list:recent,now,recent,step}
+ const bins=new Map()
+ for(const p of await read(hours>168,hours)){
+  const ts=Math.floor(p[0]/step)*step
+  if(!bins.has(ts))bins.set(ts,Array.from({length:13},()=>[]))
+  p.slice(1).forEach((v,j)=>{if(Number.isFinite(v))bins.get(ts)[j].push(v)})
+ }
+ const list=[...bins].map(([ts,cols])=>[ts,...cols.map(c=>c.length?c.reduce((x,y)=>x+y)/c.length:null)])
+ return {list,now,recent,step}
+}
+async function climate98(view,root,make,t,m){
+ const h=view.h,dev=view.registry.find(r=>r.entity_id===m['Zeref UI language'])?.device_id
+ const note=make(root,'div','','hint')
+ if(!h.user?.is_admin){note.textContent=t('Требуются права администратора','Wymagany administrator','Administrator access required');return}
+ const request=rules=>h.callWS({type:'zeref_comfort_air/control',device:dev,...(rules?{rules}:{})})
+ const fail=t('Проверь сущности, права, пороги и повторное использование оборудования.','Sprawdź encje, uprawnienia, progi i powtarzające się urządzenia.','Check entities, permissions, thresholds and duplicate equipment.')
+ try{
+  const {rules,status,journal=[],paused=false}=await request()
+  const grid=make(root,'div','','grid98'),readers={}
+  const msg={paused:t('Пауза','Pauza','Paused'),resumed:t('Возобновлено','Wznowiono','Resumed'),waiting:t('Ожидание','Oczekiwanie','Waiting'),stable:t('Без изменений','Bez zmian','Stable'),missing:t('Нет свежих данных','Brak aktualnych danych','Data unavailable'),changed:t('Изменена привязка','Zmieniono powiązanie','Binding changed'),error:t('Ошибка','Błąd','Error'),on:t('Включено','Włączono','On'),off:t('Выключено','Wyłączono','Off')}
+  let hold=paused
+  const pause=make(root,'button','','save98')
+  const sync=()=>pause.textContent=hold?t('Возобновить управление','Wznów sterowanie','Resume control'):t('Ручное управление на 1 ч','Sterowanie ręczne na 1 godz.','Manual control for 1 h')
+  pause.onclick=async()=>{try{const r=await h.callWS({type:'zeref_comfort_air/control',device:dev,pause:!hold});hold=r.paused;sync()}catch{note.textContent=fail}}
+  sync();root.insertBefore(pause,grid)
+  const log=make(root,'ha-card','','ac98')
+  make(log,'h3',t('Журнал решений','Dziennik decyzji','Decision log'))
+  for(const [ts,id,code] of journal)make(log,'p',new Date(ts*1000).toLocaleString()+' · '+id+' · '+(msg[code]||code))
+  if(!journal.length)make(log,'p',t('Пока нет событий','Brak zdarzeń','No events yet'))
+  for(const [key,title,n,domains,normal,quiet,unit] of [
+   ['purify',t('Очиститель','Oczyszczacz','Purifier'),4,['fan','switch'],[15,20,5],[20,30,10],'PM2.5'],
+   ['vent',t('Вентиляция','Wentylacja','Ventilation'),3,['fan','switch'],[800,1000,5],[850,1100,10],'CO₂ ppm'],
+   ['humid',t('Увлажнитель','Nawilżacz','Humidifier'),11,['humidifier','switch'],[40,45,5],[38,43,10],'%'],
+   ['dry',t('Осушитель','Osuszacz','Dehumidifier'),11,['humidifier','switch'],[55,60,10],[57,63,15],'%'],
+   ['light',t('Свет при присутствии','Światło przy obecności','Presence light'),13,['light','switch'],[10,40,1],[5,30,2],'lx']]){
+   const box=make(grid,'ha-card','','ac98'),r=rules[key]
+   make(box,'h3',title+' · '+unit)
+   const select=make(box,'select');select.ariaLabel=title
+   make(select,'option',t('Отключено','Wyłączone','Disabled')).value=''
+   for(const id of Object.keys(h.states).sort()){
+    if(!domains.includes(id.split('.')[0])||view.registry.find(x=>x.entity_id===id)?.device_id===dev)continue
+    make(select,'option',(h.states[id].attributes.friendly_name||id)+' · '+id).value=id
+   }
+   if(r&&!Array.from(select.options).some(o=>o.value===r.target))make(select,'option',r.target).value=r.target
+   select.value=r?.target||''
+   const profile=make(box,'select');profile.ariaLabel=t('Профиль','Profil','Profile')
+   ;[t('Дом','Dom','Home'),t('Тихий','Cichy','Quiet'),t('Свой','Własny','Custom'),t('Дом + тихий 22–07','Dom + cichy 22–07','Home + quiet 22–07')].forEach((v,j)=>make(profile,'option',v).value=['home','quiet','custom','night'][j])
+   profile.value=r?.profile||'home'
+   const rise=['purify','vent','dry'].includes(key)
+   const low=t('Нижний','Dolny','Low'),high=t('Верхний','Górny','High')
+   const nums=[low+' · '+(rise?msg.off:msg.on),high+' · '+(rise?msg.on:msg.off),t('Мин. пауза, мин','Min. przerwa, min','Min. interval, min')].map((x,j)=>{
+    const row=make(box,'label','','sysItem');make(row,'span',x);const el=make(row,'input');el.type='number';el.step='any';el.value=r?.[['low','high','delay'][j]]??normal[j];el.oninput=()=>profile.value='custom';return el
+   })
+   profile.onchange=()=>{if(profile.value!=='custom')nums.forEach((x,j)=>x.value=(profile.value==='quiet'?quiet:normal)[j])}
+   make(box,'p',msg[status[key]]||msg.off)
+   readers[key]=()=>{if(!select.value)return null
+    const [low,high,delay]=nums.map(x=>x.valueAsNumber)
+    if(!m[rows[n][4]]||!Number.isFinite(low+high+delay)||low>=high||delay<1||delay>60)throw Error()
+    return {source:m[rows[n][4]],target:select.value,low,high,delay,profile:profile.value,...(key==='light'?{presence:m[rows[42][4]]}:{})}
+   }
+  }
+  const save=make(root,'button',t('Сохранить правила','Zapisz reguły','Save rules'),'save98')
+  const result=make(root,'p','','hint');root.append(log)
+  save.onclick=async()=>{
+   try{
+    const next=Object.fromEntries(Object.entries(readers).map(([k,f])=>[k,f()]).filter(x=>x[1]))
+    if(!confirm(t('HA будет управлять выбранными устройствами каждые 30 с. Отключение правила оставляет текущее состояние.','HA sprawdza reguły co 30 s. Usunięcie reguły zachowuje stan urządzenia.','HA checks rules every 30 s. Removing a rule leaves its current output unchanged.')+'\n'+Object.values(next).map(x=>x.target).join('\n')))return
+    save.disabled=true;await request(next);result.textContent=t('Сохранено','Zapisano','Saved')
+   }catch{result.textContent=fail}finally{save.disabled=false}
+  }
+ }catch{note.textContent=fail}
+}
+function home98(view,root,make,t){
+ const overview=make(root,'div','','hint'),list=make(root,'div','','grid98'),controls=make(root,'div','','bar98'),state=make(root,'div','','hint')
+ const rooms=[]
+ for(const [id,name] of view.rooms||[]){
+  const c=document.createElement('zeref-air-view');c.registry=view.registry;c.cfg={language_entity:id};c.h=view.h
+  if(!c.find())continue
+  const box=make(list,'ha-card','','ac98'),label=make(box,'label','','sysItem'),check=make(label,'input');check.type='checkbox';check.hidden=!view.h.user?.is_admin
+  make(label,'strong',name)
+  const fields=[0,3,4,10,11].map((n,j)=>{const row=make(box,'div','','sysItem');make(row,'span',['Zeref','CO₂','PM2.5','°C','%'][j]);return [c.map[rows[n][4]],make(row,'strong')]})
+  const fw=make(box,'p'),link=make(box,'button',t('Открыть','Otwórz','Open'));link.onclick=()=>view.chooseRoom(id)
+  const dev=view.registry.find(x=>x.entity_id===id)?.device_id
+  const alert=make(box,'p')
+  rooms.push({check,name,fields,fw,alert,dev,m:c.map})
+ }
+ const warnings=make(root,'div','','hint')
+ const paint=()=>{
+  const flags=[]
+  for(const room of rooms){
+   const {fields,m,fw,name}=room
+   fields.forEach(([id,el],j)=>{
+    const x=view.h.states[id],v=Number(x?.state)
+    el.textContent=Number.isFinite(v)?(Math.round(v*10)/10)+' '+(x.attributes.unit_of_measurement||''):'—'
+    if((j===1&&v>=1000)||(j===2&&v>=20)||(!Number.isFinite(v)&&j===1))flags.push(name+' · '+['','CO₂','PM2.5'][j]+' '+el.textContent)
+   })
+   const u=view.h.states[m['update/Zeref Firmware']]
+   fw.textContent='OTA · '+(u?.attributes.installed_version||'—')+(u?.state==='on'?' → '+u.attributes.latest_version:'')
+  }
+  const scores=rooms.map(r=>[r.name,Number(view.h.states[r.fields[0][0]]?.state)]).filter(x=>Number.isFinite(x[1])).sort((a,b)=>a[1]-b[1])
+  overview.textContent=t('На связи','Dostępne','Online')+' '+scores.length+' / '+rooms.length+(scores.length?' · Zeref '+Math.round(scores.reduce((sum,r)=>sum+r[1],0)/scores.length)+' / 100 · '+t('Ниже всего','Najniżej','Lowest')+' '+scores[0].join(' · '):'')
+  warnings.textContent=flags.join('   •   ')
+ }
+ view.updates.push(paint);paint()
+ if(!view.h.user?.is_admin)return
+ const saveAlerts=make(controls,'button',t('Настроить уведомления','Ustaw powiadomienia','Set notifications'))
+ const alerts=async changes=>{
+  try{
+   const ids=await view.h.callWS({type:'zeref_comfort_air/alerts',...changes})
+   for(const r of rooms)r.alert.textContent=ids.includes(r.dev)?t('Уведомления включены','Powiadomienia włączone','Notifications on'):''
+  }catch{state.textContent=t('Ошибка уведомлений','Błąd powiadomień','Notification error')}
+ }
+ alerts({})
+ saveAlerts.onclick=()=>{
+  const selected=rooms.filter(x=>x.check.checked)
+  if(confirm(t('Заменить список для всех пользователей HA? Через 5 мин при CO₂ ≥ 1000, PM2.5 ≥ 20 или потере данных. Пустой выбор отключает уведомления.','Zastąpić listę dla całego HA? Po 5 min przy CO₂ ≥ 1000, PM2.5 ≥ 20 lub braku danych. Pusta lista wyłącza powiadomienia.','Replace the HA-wide list? After 5 min of CO₂ ≥ 1000, PM2.5 ≥ 20 or missing data. Empty selection disables alerts.')+'\n'+selected.map(x=>x.name).join('\n')))
+   alerts({rooms:Object.fromEntries(selected.map(r=>[r.dev,{name:r.name,sources:r.fields.slice(1,3).map(x=>x[0])}]))})
+ }
+ let running=false,cancel=false
+ const stop=make(controls,'button',t('Остановить очередь','Zatrzymaj kolejkę','Stop queue'));stop.hidden=true;stop.onclick=()=>cancel=true
+ for(const [title,op] of [[t('Ночь вкл.','Włącz noc','Night on'),'night_on'],[t('Ночь выкл.','Wyłącz noc','Night off'),'night_off'],[t('Включить кольца','Włącz pierścienie','Rings on'),'turn_on'],[t('Выключить кольца','Wyłącz pierścienie','Rings off'),'turn_off'],[t('Проверить OTA','Sprawdź OTA','Check OTA'),'press'],[t('Обновить по очереди','Aktualizuj kolejno','Update in sequence'),'install']]){
+  make(controls,'button',title).onclick=async()=>{
+   const selected=rooms.filter(x=>x.check.checked)
+   if(running||!selected.length||!confirm(title+'?\n'+selected.map(x=>x.name).join('\n')))return
+   running=true;cancel=false;stop.hidden=false
+   try{
+    for(const {m,name} of selected){
+     if(cancel||!root.isConnected)throw Error()
+     const id=m[op==='install'?'update/Zeref Firmware':op==='press'?'button/Zeref Check firmware':rows[op.startsWith('night')?35:28][4]]
+     const h=view.h,s=h.states[id];state.textContent=name+' · '+title
+     if(!id||!s||s.state==='unavailable')throw Error()
+     const version=s.attributes.latest_version
+     if(op==='install'&&(s.state!=='on'||!version||s.attributes.in_progress||h.states[m['switch/Zeref Auto install']]?.state!=='off'))throw Error()
+     await h.callService(id.split('.')[0],op.replace('night_','turn_'),{entity_id:id})
+     if(op==='install'){
+      let done=false
+      for(let j=0;j<180;j++){
+       await new Promise(resolve=>setTimeout(resolve,5000))
+       if(cancel||!root.isConnected)throw Error()
+       const u=view.h.states[id],boot=view.h.states[m['sensor/Zeref Service boot']]
+       if(u?.attributes.installed_version===version&&boot?.state==='passed'&&j>=32&&view.h.states[m['sensor/Zeref Service health']]?.state==='0'){done=true;break}
+      }
+      if(!done)throw Error()
+     }
+    }
+    state.textContent=t('Готово','Gotowe','Done')
+   }catch{state.textContent=t('Очередь остановлена. Проверь устройство','Kolejka zatrzymana. Sprawdź urządzenie','Queue stopped. Check device')+' · '+state.textContent}
+   finally{running=false;stop.hidden=true}
+  }
+ }
+}
+
+groups.splice(9,0,['Система','System','System'])
 hints[9]=['Обновления, расписание и сведения об устройстве','Aktualizacje, harmonogram i urządzenie','Updates, schedule and device information']
 const icons='gauge air-filter chart-line molecule-co2 blur blur-linear blur-radial blur-off flask-outline molecule thermometer water-percent home-thermometer brightness-6 weather-sunny text-box-outline'.split(' ')
 const groupIcons='air-filter chart-line lightbulb led-strip-variant weather-night motion-sensor radar cog-outline signal'.split(' ')
@@ -75,7 +411,24 @@ nav .active{color:var(--accent);border-color:currentColor}
 .ota a{color:var(--primary-color)}
 .ota progress{width:100%;accent-color:var(--primary-color)}
 .ota [hidden]{display:none!important}
-.maintenance{white-space:pre-line;line-height:1.55;overflow-wrap:anywhere;margin-top:14px}.svcActions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.maintenance input[hidden]{display:none}.sys93{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:start}
+.maintenance{margin-top:14px;overflow-wrap:anywhere;line-height:1.45}
+.maintenance input[hidden],.maintenance p:empty,.maintenance [hidden]{display:none}
+.maintenance p,.svcEmpty{margin:12px 16px 16px;color:var(--muted);font-size:13px}
+.svcActions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(174px,45%)),1fr));gap:8px;margin:12px 16px}
+.svcActions button{background:var(--secondary-background-color,#f3f5f6);border:1px solid var(--line);border-radius:12px;min-height:44px;height:auto;white-space:normal;line-height:1.35;padding:9px 10px;overflow-wrap:anywhere;font-weight:500}
+.svcActions button:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.svcReset{margin:0 16px;padding:10px 0;border-top:1px solid var(--line);display:flex;justify-content:flex-end}
+.svcReset:empty{display:none}.svcReset button{color:var(--error-color,#c62828);font-weight:500}
+.svcEvents{margin-top:14px}.svcEvents .sysItem:last-child{padding-bottom:16px}
+.maintenance .sysItem strong{max-width:60%}
+.ac98{display:block;min-width:0;padding:14px 0;margin:0 0 14px;overflow-wrap:anywhere}
+.ac98 p,.ac98 .hint{color:var(--muted);margin:10px 16px}.ac98 select{display:block;width:calc(100% - 32px);max-width:100%;margin:8px 16px;min-width:0}
+.bar98{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 16px 12px}.bar98 select{flex:1 1 124px;width:auto;margin:0}
+.ac98 button,.bar98 button,.save98{border-radius:12px;padding:8px 14px;min-height:42px;background:var(--secondary-background-color,#eef3f6);color:var(--accent);white-space:normal}
+.ac98>button{margin:8px 16px}.grid98{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:0 14px}
+.ac98 .sysItem{min-width:0;white-space:normal}.ac98 input[type=number]{width:90px;max-width:48%}
+.ac98 canvas{display:block;cursor:crosshair;touch-action:pan-y}.ac98 [hidden],.bar98 [hidden]{display:none}
+.sys93{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:start}
 .sys93>*{min-width:0}.sys93 ha-card{display:block}.sys93 .ota{margin:0 0 14px}
 .sysItem{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;margin:0 16px;overflow-wrap:anywhere}
 .sysItem+.sysItem{border-top:1px solid var(--line)}.sysItem strong{font-size:14px;font-weight:500;text-align:right}
@@ -107,7 +460,7 @@ class Zeref extends HTMLElement{
   const langs=Object.keys(states).filter(k=>k.startsWith('select.')&&languages.every(l=>states[k].attributes.options?.includes(l))&&
    (this.cfg.language_entity===k||labels['Zeref UI language'].some(n=>[reg[k]?.original_name,states[k].attributes.friendly_name].some(x=>x?.endsWith(n)))));
   const lang=this.cfg.language_entity||(langs.length===1?langs[0]:null);
-  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.2.6 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
+  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.3.0 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
   const map={'Zeref UI language':lang}, ids=Object.keys(states).filter(k=>device(k)===device(lang));
   for(const [name,names] of Object.entries(labels)){
    const dom=rows.find(x=>x[4]===name)?.[1]||'sensor';
@@ -116,7 +469,7 @@ class Zeref extends HTMLElement{
    if(found)map[name]=found;
   }
   map['Zeref UI language']=lang;
-  const system=['update/Zeref Firmware','button/Zeref Check firmware','switch/Zeref Auto install','button/Zeref OTA cancel','time/Zeref OTA begin','time/Zeref OTA end']
+  const system=['sensor/Zeref Occupancy ratio','update/Zeref Firmware','button/Zeref Check firmware','switch/Zeref Auto install','button/Zeref OTA cancel','time/Zeref OTA begin','time/Zeref OTA end']
   for(const name of ['last check','next check','release notes','countdown','history','hardware','esphome','uptime','ip','mac','size','pm backup','status'])system.push('sensor/Zeref OTA '+name)
   system.push('button/Zeref Service probe','button/Zeref Service reset WiFi',...['health','boot','rollback','resets','action','events'].map(k=>'sensor/Zeref Service '+k))
   for(const key of system){
@@ -252,6 +605,9 @@ l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
    })
    const nav=add(main,'nav');groups.forEach((g,j)=>{const tab=add(nav,'button',g[i],j===this.tab?'active':'');tab.setAttribute('aria-pressed',j===this.tab);tab.onclick=()=>{this.tab=j;this.draw()}});
    add(main,'div',hints[this.tab][i],'hint');const area=add(main,'section'),err=add(main,'div','','bad');err.setAttribute('role','alert');
+   if(this.tab===10||this.tab===11)analytics98(area,add,t,i,(hours,active)=>recorder98(this.h,m,hours,active),this.tab===11,()=>[37,38].map(n=>this.h.states[m[rows[n][4]]]?.state))
+   if(this.tab===12)climate98(this,area,add,t,m)
+   if(this.tab===13)home98(this,area,add,t)
    if(this.tab===9){
  const make=add,page=9,lang=i,admin=()=>!!this.h.user?.is_admin
  const entity=k=>this.h.states[m[k]]
@@ -324,8 +680,10 @@ function save94(name,obj){
 function serviceUI(left,card){
  const box=make(left,'ha-card','','maintenance'),s=serviceBox={buttons:[],box}
  make(box,'h3',t('Обслуживание','Serwis','Maintenance'))
- s.info=make(box,'div')
- const actions=make(box,'div','','svcActions')
+ s.info=[t('Датчики','Czujniki','Sensors'),t('При запуске','Po starcie','Startup'),t('Резервный образ','Obraz zapasowy','Fallback image'),t('Аварийные перезапуски','Restarty awaryjne','Unexpected resets'),t('Опрос','Odczyt','Polling')].map(name=>{
+  const row=make(box,'div','','sysItem');make(row,'span',name);return make(row,'strong','—')
+ })
+ let actions=make(box,'div','','svcActions')
  const fail=()=>s.status.textContent=t('Проверь файл, связь и доступность настроек. При прерывании проверь применённые значения.','Sprawdź plik, połączenie i ustawienia. Po przerwaniu sprawdź zapisane wartości.','Check file, connection and settings. After interruption verify applied values.')
  const button=(label,fn,write=true)=>{
   if(write&&!perm94())return
@@ -356,20 +714,31 @@ function serviceUI(left,card){
    s.status.textContent=t('Команды отправлены. Проверь значения.','Wysłano polecenia. Sprawdź wartości.','Commands sent. Verify values.')
   }catch{fail()}finally{s.busy=false;paintService()}
  }
+ actions=make(box,'div','','svcReset')
  button(t('Сбросить Wi-Fi','Resetuj Wi-Fi','Reset Wi-Fi'),async()=>{
   if(prompt(t('Сеть будет забыта. Введи WIFI и подключись к точке доступа устройства.','Sieć zostanie usunięta. Wpisz WIFI i połącz się z punktem dostępu urządzenia.','Network will be forgotten. Type WIFI and reconnect to the device hotspot.'))==='WIFI')await post('button/Zeref Service reset WiFi','press')
  })
  s.status=make(box,'p');s.status.setAttribute('role','status')
- make(card,'h3',t('Последние события','Ostatnie zdarzenia','Recent events'))
- s.log=make(card,'div','','maintenance')
+ const eventsCard=make(card.parentNode,'ha-card','','svcEvents')
+ make(eventsCard,'h3',t('Последние события','Ostatnie zdarzenia','Recent events'))
+ s.log=make(eventsCard,'div')
 }
 function paintService(){
  const s=serviceBox;if(!s)return
  const h=svc94('health'),label=k=>svcNames[k]||k||'—'
  const text=!h?t('Нужна прошивка 0.9.4','Wymagane oprogramowanie 0.9.4','Firmware 0.9.4 required'):h==='warmup'?label(h):Number(h)===0?label('healthy'):['sen66','ld2410s','ltr390','PM','CO₂ / VOC / NOx','°C / %','uv'].filter((_,j)=>Number(h)&(1<<j)).map(label).join(', ')
- s.info.textContent=[text,t('При запуске','Po starcie','Startup')+' · '+label(svc94('boot')),t('Резервный образ','Obraz zapasowy','Fallback image')+' · '+label(svc94('rollback')),t('Аварийные перезапуски','Restarty awaryjne','Unexpected resets')+' · '+(svc94('resets')||'0'),label(svc94('action'))].join('\n')
- const log=svc94('events')||'-'
- s.log.textContent=log==='-'?'—':log.split('|').map(row=>{const [ts,k]=row.split(' ');return (Number(ts)?new Date(ts*1000).toLocaleString(['ru-RU','pl-PL','en-GB'][lang]):'—')+' · '+label(k)}).join('\n')
+ const action=svc94('action')
+ const vals=[live?text:t('Нет связи','Brak połączenia','Offline'),label(svc94('boot')),label(svc94('rollback')),svc94('resets')||'—',label(action)]
+ s.info.forEach((v,i)=>{v.textContent=vals[i];v.parentElement.hidden=i===4&&(!action||action==='idle')})
+ const log=svc94('events')||''
+ if(s.prevLog!==log){
+  s.prevLog=log;s.log.replaceChildren()
+  if(!log||log==='-')make(s.log,'div',log?t('Событий пока нет','Brak zdarzeń','No events yet'):t('Нет данных','Brak danych','No data'),'svcEmpty')
+  else for(const entry of log.split('|')){
+   const [ts,k]=entry.split(' '),row=make(s.log,'div','','sysItem')
+   make(row,'span',label(k));make(row,'strong',Number(ts)?new Date(ts*1000).toLocaleString(['ru-RU','pl-PL','en-GB'][lang]):'—')
+  }
+ }
  for(const b of s.buttons)b.disabled=!live||!h||s.busy||firmware.state==='INSTALLING'
 }
 
@@ -377,7 +746,7 @@ function systemUI(){
  sysContainer=make(area,'section','','sys93')
  const left=make(sysContainer,'div')
  firmwareUI(left)
- const card=make(sysContainer,'ha-card')
+ const card=make(make(sysContainer,'div'),'ha-card')
  make(card,'h3',t('Устройство','Urządzenie','Device'))
  sysFields={}
  for(const [key,...names] of [
@@ -601,7 +970,7 @@ function paintFirmware(){
     }
     el.ariaLabel=title;this.updates.push(()=>{const a=this.h.states[id];el.disabled=(['button','switch','select','time','number'].includes(d)&&!this.h.user?.is_admin&&[51,52,53,63,64,65].includes(rows.findIndex(r=>r[4]===k)))||!a||a.state==='unavailable'||this.h.states[lang]?.state==='unavailable';if(a)update(a)})
    }
-   add(main,'footer','Zeref HA 0.2.6  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
+   add(main,'footer','Zeref HA 0.3.0  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
   }
   this.updates.forEach(fn=>fn())
   const nav=this.shadowRoot.querySelector('nav'),current=nav.querySelector('.active')
@@ -748,6 +1117,8 @@ class Panel extends HTMLElement {
      this.link.hidden=false
     }
    }catch{}
+   this.card.rooms=devices
+   this.card.chooseRoom=id=>{this.selectedEntity=id;this.render(true)}
    this.card.hass=h
   }
  }
