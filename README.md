@@ -26,7 +26,15 @@
 
 Zeref Comfort Air is an ESPHome room monitor. The panel combines CO₂, particulate matter, VOC, NOx, temperature, humidity and presence readings. See the factor limiting the Zeref score, compare 24-hour particle levels, and adjust the LED ring, automatic lamp, quiet hours and radar. Select another device without leaving the panel. Russian, Polish and English are available. The language setting is shared with the device web interface.
 
+### Zeref Setup and time zone
+
+With firmware 0.13.1, connect the station to Wi-Fi and pair it with ESPHome. An administrator can open **Device → System → Open Zeref Setup** to review the language, standalone time zone, room, radar profile and interface mode. Closing the wizard before saving keeps the existing settings. To change Wi-Fi, follow the link to the station on a trusted network. Enter the password only on its local HTTP page.
+
+The station uses the Home Assistant time zone while connected and remembers it if the connection drops. The manual zone is for standalone use. The night report and the night profile for control rules use the Home Assistant time zone. Expert mode exposes calibration, radar zones, diagnostics and the thermal test. Changing the mode does not grant administrator permissions.
+
 ### Zeref Sleep
+
+The panel checks CO₂ drops over 15 and 30 minutes and merges overlapping periods. These are estimates. An administrator can add, edit or dismiss ventilation events when the station provides the journal. Both panels share the corrections stored on the station. Recorder measurements stay unchanged.
 
 When Recorder history is available, weekly coverage excludes periods when any of the four sensors was unavailable.
 The panel can include earlier readings after an ESPHome sensor changes its name or entity ID.
@@ -48,6 +56,8 @@ Under Ring, administrators can adjust the estimated RGB power limit and glare co
 
 ### Thermal Test
 
+The active test stays visible above the overview cards. The report keeps its progress while readings refresh.
+
 With firmware 0.10.1, select **Light & sound → Thermal Test**. An administrator can prepare, confirm and stop the 105-minute test. Check the power limits first and supervise the entire cycle. The test measures air near SEN66. It cannot certify enclosure safety. Optionally compare a °C sensor from Recorder after the run. Export JSON before rebooting or starting again.
 
 ### Install with Marketplace
@@ -68,7 +78,15 @@ Already installed through Marketplace? Go to **Settings → Updates**, update th
 
 Zeref Comfort Air измеряет CO₂, концентрацию частиц, VOC, NOx, температуру и влажность, определяет присутствие. Панель показывает, что влияет на индекс воздуха, и сводку за сутки. Можно настроить кольцо, светильник, расписание тишины и радар. Одна панель обслуживает несколько датчиков. Выбор языка синхронизируется с веб-интерфейсом устройства.
 
+### Zeref Setup и часовой пояс
+
+С прошивкой 0.13.1 подключите станцию к Wi-Fi и добавьте её через ESPHome. Администратор может открыть **Устройство → Система → Открыть Zeref Setup**, чтобы проверить язык, автономный часовой пояс, комнату, профиль радара и режим интерфейса. Если закрыть мастер до сохранения, текущие настройки сохранятся. Для смены Wi-Fi перейдите по ссылке на станцию в доверенной сети. Вводите пароль только на локальной странице станции по HTTP.
+
+Станция принимает часовой пояс Home Assistant и помнит его при потере связи. Ручной пояс предназначен для автономной работы. Ночной отчёт и ночной профиль правил используют часовой пояс Home Assistant. Режим эксперта открывает калибровку, зоны радара, диагностику и тест нагрева. Права администратора при смене режима не меняются.
+
 ### Zeref Sleep
+
+Панель ищет спады CO₂ за 15 и 30 минут и объединяет пересекающиеся эпизоды. Это оценка. Если станция поддерживает журнал, администратор может добавлять и редактировать проветривания или отклонять ложные срабатывания. Станция хранит общие правки для обеих панелей. Измерения в Recorder сохраняются без изменений.
 
 При наличии истории состояний недельный отчёт исключает время недоступности любого из четырёх датчиков.
 После смены имени или entity_id датчика ESPHome панель может использовать прежние измерения.
@@ -90,6 +108,8 @@ Zeref Comfort Air измеряет CO₂, концентрацию частиц,
 
 ### Тест нагрева
 
+Во время теста статус виден над карточками обзора. Обновление показаний сохраняет прогресс отчёта.
+
 С прошивкой 0.10.1 открой **Свет и звук → Тест нагрева**. Администратор может подготовить, подтвердить и остановить тест. Проверь питание и наблюдай за всеми 105 минутами. SEN66 измеряет воздух, по этим данным нельзя судить о безопасности корпуса. После завершения можно выбрать эталон в °C из Recorder. Сохрани JSON до перезапуска или нового теста.
 
 ### Установка через Marketplace
@@ -110,7 +130,15 @@ Zeref Comfort Air измеряет CO₂, концентрацию частиц,
 
 Zeref Comfort Air mierzy CO₂, stężenie pyłów, VOC, NOx, temperaturę i wilgotność oraz wykrywa obecność. Panel pokazuje, co wpływa na wynik jakości powietrza, oraz podsumowanie z ostatniej doby. Możesz sterować pierścieniem LED, lampką, trybem nocnym i radarem. Jeden panel obsługuje wiele urządzeń. Wybór języka jest wspólny dla panelu i strony urządzenia.
 
+### Zeref Setup i strefa czasowa
+
+Z oprogramowaniem 0.13.1 połącz stację z Wi-Fi i dodaj ją przez ESPHome. Administrator może otworzyć **Urządzenie → System → Otwórz Zeref Setup**, aby sprawdzić język, strefę czasową do pracy samodzielnej, nazwę pokoju, profil radaru i tryb interfejsu. Zamknięcie kreatora przed zapisem zachowuje bieżące ustawienia. Aby zmienić Wi-Fi, skorzystaj z odnośnika do stacji w zaufanej sieci. Hasło wpisz tylko na lokalnej stronie HTTP stacji.
+
+Stacja pobiera strefę czasową z Home Assistant i pamięta ją po utracie połączenia. Ręczne ustawienie służy do pracy samodzielnej. Raport nocny i profil nocny reguł używają strefy Home Assistant. Tryb eksperta udostępnia kalibrację, strefy radaru, diagnostykę i test nagrzewania. Zmiana trybu nie nadaje uprawnień administratora.
+
 ### Zeref Sleep
+
+Panel wykrywa spadki CO₂ w przedziałach 15 i 30 minut i łączy nakładające się okresy. Wynik jest szacunkowy. Jeśli stacja obsługuje dziennik, administrator może dodawać i edytować okresy wietrzenia lub odrzucać błędne wykrycia. Oba panele korzystają z korekt zapisanych na stacji. Pomiary w Recorder pozostają bez zmian.
 
 Gdy Recorder zawiera historię stanów, raport tygodniowy pomija czas niedostępności któregokolwiek z czterech czujników.
 Po zmianie nazwy lub entity_id czujnika ESPHome panel może uwzględnić wcześniejsze pomiary.
@@ -131,6 +159,8 @@ W sekcji Kalibracja administrator może zapisać pięć zestawów po 32 progi ra
 W sekcji Pierścień administrator może ustawić limit szacowanej mocy RGB i korektę odblasku. Limit nie uwzględnia poboru płytki ani prądu spoczynkowego. Kalkulator odblasku działa w przeglądarce. Początkowa korekta wynosi zero. Surowe pomiary pozostają bez zmian. Przy starszym oprogramowaniu panel ukrywa niedostępne funkcje.
 
 ### Test nagrzewania
+
+Podczas testu stan jest widoczny nad kartami przeglądu. Odświeżanie pomiarów zachowuje postęp raportu.
 
 Z oprogramowaniem 0.10.1 wybierz **Światło i dźwięk → Test nagrzewania**. Administrator może przygotować, potwierdzić i zatrzymać test. Sprawdź zasilanie i nadzoruj cały cykl 105 minut. SEN66 mierzy powietrze. Test nie ocenia bezpieczeństwa obudowy. Po zakończeniu można wybrać czujnik odniesienia w °C z Recorder. Zapisz JSON przed restartem lub nowym testem.
 

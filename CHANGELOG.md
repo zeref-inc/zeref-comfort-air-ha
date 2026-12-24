@@ -1,3 +1,9 @@
+## Zeref Comfort Air 0.7.0 · Zeref Setup
+
+- RU · Администратор может повторно открыть Zeref Setup в разделе «Устройство → Система». Станция принимает часовой пояс HA. Режим эксперта открывает калибровки и диагностику. Zeref Sleep объединяет проветривания за 15 и 30 минут и показывает правки из журнала станции. Исправлено повторное обновление отчёта Zeref Thermal Test.
+- PL · Administrator może ponownie otworzyć Zeref Setup w sekcji „Urządzenie → System”. Stacja pobiera strefę czasową z HA. Tryb eksperta udostępnia kalibrację i diagnostykę. Zeref Sleep łączy okresy wietrzenia wykryte w oknach 15 i 30 minut i pokazuje korekty z dziennika stacji. Usunięto ciągłe odświeżanie raportu Zeref Thermal Test.
+- EN · Administrators can reopen Zeref Setup under Device → System. The station uses the HA time zone. Expert mode exposes calibration and diagnostics. Zeref Sleep merges ventilation events detected over 15 and 30 minutes and shows edits from the station journal. Fixed repeated refreshes of the Zeref Thermal Test report.
+
 ## Zeref Comfort Air 0.6.0
 
 - RU · Профили комнат, пресеты калибровки, ночной ориентир, рассвет, расчётный лимит RGB и поправка на засветку. Управление доступно с прошивкой 0.12.0.

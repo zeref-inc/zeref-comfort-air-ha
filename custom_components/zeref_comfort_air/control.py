@@ -166,7 +166,7 @@ class Controller:
         except ValueError:
             value=math.nan
         unit=src.attributes.get("unit_of_measurement","") if src else ""
-        local=datetime.now(ZoneInfo("Europe/Warsaw"))
+        local=datetime.now(ZoneInfo(self.hass.config.time_zone))
         low,high,delay=r["low"],r["high"],r["delay"]
         if r["profile"]=="night" and (local.hour>=22 or local.hour<7):
             q={"purify":(20,30,10),"vent":(850,1100,10),"humid":(38,43,10),"dry":(57,63,15),"light":(5,30,2)}
