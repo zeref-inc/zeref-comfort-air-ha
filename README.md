@@ -29,7 +29,8 @@ Zeref Comfort Air is an ESPHome room monitor. The panel combines CO₂, particul
 ### Zeref Sleep
 
 When Recorder history is available, weekly coverage excludes periods when any of the four sensors was unavailable.
-The panel can include earlier readings after an entity ID change when station identity and units match.
+The panel can include earlier readings after an ESPHome sensor changes its name or entity ID.
+It checks the station, sub-device, channel, read permissions and units. Ambiguous matches are skipped.
 Suggestions within 15 minutes of each other share priority. For a changing CO₂ trend, the forecast limits extrapolation.
 The day comparison JSON includes yesterday's original points even before today's first reading.
 
@@ -62,7 +63,8 @@ Zeref Comfort Air измеряет CO₂, концентрацию частиц,
 ### Zeref Sleep
 
 При наличии истории состояний недельный отчёт исключает время недоступности любого из четырёх датчиков.
-После смены entity_id панель может использовать прежние данные той же станции при совпадении единиц.
+После смены имени или entity_id датчика ESPHome панель может использовать прежние измерения.
+Проверяются станция, подустройство, канал, права чтения и единицы. Неоднозначные совпадения исключаются.
 Разница до 15 минут означает равный приоритет рекомендаций. Для меняющегося тренда CO₂ ограничена
 экстраполяция. JSON сравнения дней содержит вчерашние данные и до первой сегодняшней точки.
 
@@ -95,7 +97,8 @@ Zeref Comfort Air mierzy CO₂, stężenie pyłów, VOC, NOx, temperaturę i wil
 ### Zeref Sleep
 
 Gdy Recorder zawiera historię stanów, raport tygodniowy pomija czas niedostępności któregokolwiek z czterech czujników.
-Po zmianie entity_id panel może uwzględnić starsze dane tej samej stacji, jeśli jednostki są zgodne.
+Po zmianie nazwy lub entity_id czujnika ESPHome panel może uwzględnić wcześniejsze pomiary.
+Sprawdza stację, urządzenie podrzędne, kanał, uprawnienia do odczytu i jednostki. Pomija niejednoznaczne dopasowania.
 Wskazówki z różnicą do 15 minut mają równy priorytet. Prognoza ogranicza ekstrapolację przy zmiennym trendzie CO₂.
 Plik JSON z porównaniem dni zawiera wczorajsze dane również przed pierwszym dzisiejszym pomiarem.
 

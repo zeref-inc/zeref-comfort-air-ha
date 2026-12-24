@@ -1,3 +1,12 @@
+## Zeref Comfort Air 0.5.1
+
+- RU · Zeref Sleep снова учитывает историю Recorder после смены имён датчиков ESPHome. Для идентификаторов с
+  разделителем / проверяются станция, подустройство и канал.
+- PL · Zeref Sleep ponownie uwzględnia historię z rejestratora po zmianie nazw czujników ESPHome. W przypadku
+  identyfikatorów z separatorem / sprawdza stację, urządzenie podrzędne i kanał.
+- EN · Zeref Sleep can use earlier Recorder readings after ESPHome sensor names change. For slash-separated IDs it
+  checks the station, sub-device and channel.
+
 ## Zeref Comfort Air 0.5.0
 
 - RU · Zeref Sleep показывает семь завершённых ночей, покрытие и индекс условий комнаты. Экспорт CSV и JSON.

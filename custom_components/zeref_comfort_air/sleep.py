@@ -25,6 +25,12 @@ SUFFIX = {
     "temp": ("air_temperature", "temperatura_vozdukha", "temperatura_powietrza"),
     "rh": ("relative_humidity", "otnositelnaia_vlazhnost", "wilgotnosc_wzgledna"),
 }
+SENSOR_NAMES = {name.casefold(): key for key, names in CHANNELS.items() for name in names}
+LEGACY_NAMES = {
+    f"{sep}sensor{sep}{suffix}": key
+    for key, suffixes in SUFFIX.items() for suffix in suffixes for sep in ("-", "_")
+}
+MAC = re.compile(r"(?:[a-fA-F0-9]{2}:){5}[a-fA-F0-9]{2}|[a-fA-F0-9]{12}")
 
 
 RENAMES = "zeref_comfort_air.sleep_aliases"
@@ -78,6 +84,25 @@ async def track_renames(hass):
     hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, changed)
 
 
+def sensor_id(uid):
+    """Return the MAC, sub-device and channel for a known ESPHome sensor."""
+    if "/" not in uid:
+        mac = MAC.match(uid)
+        if mac and (key := LEGACY_NAMES.get(uid[mac.end():].lower())):
+            return mac.group().lower().replace(":", ""), "0", key
+        return None
+    # aioesphomeapi v3 uses the display name, including spaces and Unicode.
+    parts = uid.split("/")
+    if len(parts) != 4:
+        return None
+    mac, slot, domain, name = parts
+    key = SENSOR_NAMES.get(name.casefold())
+    if (not MAC.fullmatch(mac) or not re.fullmatch(r"0|[1-9][0-9]*", slot)
+            or domain != "sensor" or not key):
+        return None
+    return mac.lower().replace(":", ""), slot, key
+
+
 def resolve(registry, devices, requested, can_read, aliases=None):
     """Match live IDs and retired ESPHome entities with the same device identity."""
     device_id = None
@@ -94,7 +119,19 @@ def resolve(registry, devices, requested, can_read, aliases=None):
     if not device or not station(registry, device_id):
         return None
     macs = {value.lower().replace(":", "") for kind, value in device.connections
-            if kind == "mac" and re.fullmatch(r"[a-fA-F0-9]{2}(?::?[a-fA-F0-9]{2}){5}", value)}
+            if kind == "mac" and MAC.fullmatch(value)}
+    # A single ESPHome connection can expose several sub-devices. Only the
+    # root device can be linked to old IDs that don't encode a device number.
+    identities = {}
+    for key, eid in requested.items():
+        uid = registry.async_get(eid).unique_id
+        if "/" in uid:
+            identity = sensor_id(uid)
+            if identity and identity[0] in macs and identity[2] == key:
+                identities[identity] = eid
+        else:
+            for mac in macs:
+                identities[mac, "0", key] = eid
     candidates = {eid: set() for eid in requested.values()}
     signals = {"ratio": [], "binary": []}
     for row in registry.entities.values():
@@ -114,14 +151,11 @@ def resolve(registry, devices, requested, can_read, aliases=None):
         if (row.platform != "esphome" or not eid.startswith("sensor.")
                 or registry.async_get(eid) or not can_read(eid)):
             continue
-        uid = row.unique_id.lower().replace(":", "")
-        if not any(re.search(rf"(?<![0-9a-f]){mac}(?![0-9a-f])", uid) for mac in macs):
-            continue
         # A retired registry entry no longer carries original_name or device_id.
         # Require the metric in its ESPHome unique ID, not just its entity name.
-        for key, current in requested.items():
-            if any(uid.endswith(("-sensor-" + s, "_sensor_" + s)) for s in SUFFIX[key]):
-                candidates[current].add(eid)
+        current = identities.get(sensor_id(row.unique_id))
+        if current:
+            candidates[current].add(eid)
     previous = {}
     for eid, retired in candidates.items():
         record = (aliases or {}).get(registry.async_get(eid).id, {})
