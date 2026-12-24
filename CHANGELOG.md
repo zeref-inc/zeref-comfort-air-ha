@@ -1,3 +1,9 @@
+## Zeref Comfort Air 0.6.0
+
+- RU · Профили комнат, пресеты калибровки, ночной ориентир, рассвет, расчётный лимит RGB и поправка на засветку. Управление доступно с прошивкой 0.12.0.
+- PL · Profile pokoi, zestawy kalibracji, światło nocne, świt, szacowany limit mocy RGB i korekta odblasku. Sterowanie jest dostępne z oprogramowaniem 0.12.0.
+- EN · Room profiles, calibration presets, night guide, dawn preview, estimated RGB power limit and glare correction. The new controls require firmware 0.12.0.
+
 ## Zeref Comfort Air 0.5.1
 
 - RU · Zeref Sleep снова учитывает историю Recorder после смены имён датчиков ESPHome. Для идентификаторов с

@@ -38,6 +38,14 @@ Open **Air → Night report** and select 7 days. Choose a completed night to ins
 
 The selected night shows up to two morning suggestions for deviations lasting at least 30 minutes. The CO₂ forecast for 15 and 30 minutes uses recent readings. Expand its error summary to compare past estimates with observations. Air exchange is an estimate based on a sustained CO₂ drop, no detected presence, even mixing and an assumed background of 420 ppm.
 
+### Room and night settings
+
+Firmware 0.12.0 adds room profiles under Presence and lighting under Night & sound. Manual range 0 keeps the radar's original response. Room profiles filter presence for lighting while preserving radar thresholds and raw occupancy history. A profile change can affect automations using Presence. Night scenes start disabled. Preview runs in the browser. The guide requires presence and darkness. Dawn uses the last 30 minutes of quiet hours. Both respect the night brightness limit.
+
+Administrators can store five independent sets of 32 radar thresholds under Calibration. Applying a set requires confirmation. Save the current thresholds as the main backup to keep them after reboot. Restore the main backup to undo an unsaved change.
+
+Under Ring, administrators can adjust the estimated RGB power limit and glare compensation. The limit excludes board power and idle current. The glare calculator runs locally. Compensation starts at zero and preserves raw readings. Older firmware hides unsupported controls.
+
 ### Thermal Test
 
 With firmware 0.10.1, select **Light & sound → Thermal Test**. An administrator can prepare, confirm and stop the 105-minute test. Check the power limits first and supervise the entire cycle. The test measures air near SEN66. It cannot certify enclosure safety. Optionally compare a °C sensor from Recorder after the run. Export JSON before rebooting or starting again.
@@ -72,6 +80,14 @@ Zeref Comfort Air измеряет CO₂, концентрацию частиц,
 
 Выберите ночь, чтобы увидеть до двух утренних рекомендаций по отклонениям от 30 минут. Прогноз CO₂ на 15 и 30 минут использует последние показания. Раскройте строку с ошибкой, чтобы сравнить прогнозы за сутки с измерениями. Оценка воздухообмена возможна при устойчивом спаде CO₂ и нулевом присутствии по радару. Предполагаются равномерное перемешивание и фон 420 ppm.
 
+### Комната и ночная подсветка
+
+С прошивкой 0.12.0 в «Присутствии» можно выбрать профиль комнаты. Для исходной реакции радара выберите ручной режим и дальность 0. Профиль влияет на свет и автоматизации по присутствию. Пороги радара и исходный сигнал для архива сохраняются. В разделе «Ночь и звук» есть предпросмотр без команд станции. Сцены по умолчанию выключены. Ориентир требует присутствия и темноты. Рассвет занимает последние 30 минут тихих часов. Обе сцены учитывают ночной предел яркости.
+
+В «Калибровке» администратор может сохранить пять наборов по 32 порога радара. Применение требует подтверждения. Чтобы сохранить изменения после перезапуска, запишите текущие пороги в основную копию. Чтобы отменить несохранённые изменения, восстановите основную копию.
+
+В «Кольце» администратор может задать лимит расчётной мощности RGB и поправку на засветку. Лимит не учитывает плату и ток покоя. Калькулятор засветки работает в браузере. Начальная поправка равна нулю. Исходные показания сохраняются. На прежних прошивках панель скрывает недоступные функции.
+
 ### Тест нагрева
 
 С прошивкой 0.10.1 открой **Свет и звук → Тест нагрева**. Администратор может подготовить, подтвердить и остановить тест. Проверь питание и наблюдай за всеми 105 минутами. SEN66 измеряет воздух, по этим данным нельзя судить о безопасности корпуса. После завершения можно выбрать эталон в °C из Recorder. Сохрани JSON до перезапуска или нового теста.
@@ -105,6 +121,14 @@ Plik JSON z porównaniem dni zawiera wczorajsze dane również przed pierwszym d
 Otwórz **Powietrze → Raport nocny**, wybierz 7 dni i datę zakończonej nocy. Wskaźnik pokazuje procent zmierzonego czasu, gdy CO₂, PM2.5, temperatura i wilgotność były jednocześnie w zakresie. Wymaga pokrycia co najmniej 80% nocy i dwóch przedziałów. Nie określa jakości snu.
 
 Dla wybranej nocy zobaczysz do dwóch porannych wskazówek dotyczących odchyleń trwających co najmniej 30 minut. Prognoza CO₂ na 15 i 30 minut korzysta z ostatnich odczytów. Rozwiń opis błędu, aby porównać prognozy z pomiarami z ostatniej doby. Szacujemy wymianę powietrza przy trwałym spadku CO₂ i braku wykrytej obecności. Zakładamy równomierne wymieszanie i tło 420 ppm.
+
+### Pokój i oświetlenie nocne
+
+Wersja 0.12.0 urządzenia dodaje profile pomieszczeń w sekcji Obecność. Ręczny zasięg 0 zachowuje pierwotną reakcję radaru. Profil wpływa na światło i automatyzacje obecności. Progi radaru i surowy sygnał w archiwum pozostają bez zmian. W sekcji Noc i dźwięk podgląd działa w przeglądarce. Sceny są domyślnie wyłączone. Światło nocne wymaga obecności i ciemności. Świt trwa przez ostatnie 30 minut ciszy nocnej. Obie sceny uwzględniają nocny limit jasności.
+
+W sekcji Kalibracja administrator może zapisać pięć zestawów po 32 progi radaru. Zastosowanie zestawu wymaga potwierdzenia. Zapisz bieżące progi jako główną kopię, aby zachować je po ponownym uruchomieniu. Przywróć główną kopię, aby cofnąć niezapisaną zmianę.
+
+W sekcji Pierścień administrator może ustawić limit szacowanej mocy RGB i korektę odblasku. Limit nie uwzględnia poboru płytki ani prądu spoczynkowego. Kalkulator odblasku działa w przeglądarce. Początkowa korekta wynosi zero. Surowe pomiary pozostają bez zmian. Przy starszym oprogramowaniu panel ukrywa niedostępne funkcje.
 
 ### Test nagrzewania
 

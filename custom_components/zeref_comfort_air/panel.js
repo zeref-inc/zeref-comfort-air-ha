@@ -51,6 +51,191 @@ function file98(name,body,ext="csv"){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ext==='json'?body:'\ufeff'+body],{type:ext==='json'?'application/json':'text/csv;charset=utf-8'}))
  a.download='zeref-'+name+'.'+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
+// Room profiles and lighting
+const roomKeys=['select/Zeref Radar profile','number/Zeref Radar manual range','select/Zeref Night scene',
+ 'text/Zeref Radar preset','number/Zeref Ring power limit','number/Zeref Ring glare','sensor/Zeref Ring power','sensor/Zeref Ambient estimate']
+function roomUI(root,make,t,page,read,write,admin=()=>true){
+ if(![3,4,5,6].includes(page))return
+ const box=make(root,'ha-card','',['power120','night120','room120','preset120'][page-3])
+ box.style.cssText='display:block;margin:10px 0;padding:0 12px 14px;min-width:0;box-sizing:border-box;overflow-wrap:anywhere'
+ make(box,'h3',page===3?t('Мощность и засветка','Moc i odblask','Power and glare'):
+  page===6?t('Пресеты калибровки','Zestawy kalibracji','Calibration presets'):page===4?t('Ночная подсветка','Oświetlenie nocne','Night lighting'):t('Профиль комнаты','Profil pokoju','Room profile'))
+ const failure=make(box,'div','','bad')
+ failure.role='alert'
+ const updates=[]
+ function field(key,title,labels,values,max=800,step=25){
+  const row=make(box,'label','','sysItem')
+  row.style.cssText='display:flex;flex-wrap:wrap;align-items:center;gap:6px;justify-content:space-between'
+  make(row,'span',title)
+  const el=make(row,labels?'select':'input')
+  el.setAttribute('aria-label',title)
+  el.style.cssText='box-sizing:border-box;max-width:100%'
+  if(labels)values.forEach((v,j)=>make(el,'option',labels[j]).value=v)
+  else Object.assign(el,{type:'number',min:0,max,step,required:true})
+  const refresh=()=>{
+   const state=read(key)
+   const ok=labels?values.includes(state):state!=null&&state!==''&&Number.isFinite(+state)
+   el.disabled=!ok||(page===3&&!admin())
+   if(!ok||el.getRootNode().activeElement!==el||labels)el.value=ok?(labels?state:+state):''
+  }
+  el.onchange=async()=>{
+   if(!el.reportValidity()||el.disabled)return
+   failure.textContent=''
+   try{await write(key,el.value)}
+   catch{el.blur();refresh();failure.textContent=t('Проверь связь со станцией','Sprawdź połączenie ze stacją','Check station connection')}
+  }
+  el.onblur=refresh
+  updates.push(refresh)
+  return row
+ }
+ const show=ok=>{box.hidden=!ok;box.style.display=ok?'block':'none'}
+ const number=v=>v!=null&&v!==''&&Number.isFinite(+v)?+v:null
+ const error=()=>failure.textContent=t('Проверь связь со станцией','Sprawdź połączenie ze stacją','Check station connection')
+ if(page===6){
+  const key=roomKeys[3]
+  const names=t(['Вручную','Спальня','Гостиная','Коридор','Кабинет'],['Ręcznie','Sypialnia','Salon','Korytarz','Gabinet'],['Manual','Bedroom','Living room','Hallway','Office'])
+  const choice=make(box,'select')
+  choice.ariaLabel=t('Пресет','Zestaw','Preset')
+  choice.style.cssText='max-width:100%;width:100%;box-sizing:border-box'
+  const options=names.map((name,i)=>{const o=make(choice,'option',name);o.value=i+1;return o})
+  const buttons=make(box,'div')
+  buttons.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:12px 0'
+  const save=make(buttons,'button',t('Сохранить в пресет','Zapisz w zestawie','Store preset'))
+  const apply=make(buttons,'button',t('Применить','Zastosuj','Apply'))
+  const info=make(box,'div','','note')
+  info.role='status'
+  make(box,'p',t('В каждом пресете 32 порога. Применение действует до перезапуска. Для постоянного выбора сохрани текущие пороги кнопкой ниже. Восстановление вернёт основную копию.',
+   'Każdy zestaw zawiera 32 progi. Zmiana działa do restartu. Aby ją zachować, zapisz bieżące progi poniżej. Przywracanie wczyta główną kopię.',
+   'Each preset holds 32 thresholds. Applying lasts until restart. Save current thresholds below to keep them. Restore returns to the main backup.'),'explain')
+  const messages={
+   idle:'',
+   working:t('Проверка радара…','Sprawdzanie radaru…','Checking radar…'),
+   busy:t('Радар занят или недоступен','Radar zajęty lub niedostępny','Radar busy or unavailable'),
+   'Saved 32 thresholds':t('Сохранены 32 порога','Zapisano 32 progi','Stored 32 thresholds'),
+   'Saved - unchanged':t('Уже сохранено','Już zapisano','Already saved'),
+   'Match - no write':t('Пороги уже совпадают','Progi są identyczne','Thresholds already match'),
+   'Restored and verified':t('Применено и проверено','Zastosowano i sprawdzono','Applied and verified'),
+   'Save or restore current thresholds first':t('Сначала сохрани или восстанови основные пороги','Najpierw zapisz lub przywróć główne progi','Save or restore the main thresholds first'),
+   'No valid backup - calibrate or save':t('Нет пригодного пресета','Brak poprawnego zestawu','No valid preset'),
+   'Backup save failed':t('Ошибка сохранения','Błąd zapisu','Save failed')
+  }
+  let pending=false
+  const paint=()=>{
+   const state=String(read(key)),[mask,slot,code]=state.split(',')
+   const ok=/^\d{1,2},[0-5],[^,]+$/.test(state)&&+mask<=31
+   show(ok)
+   if(!ok)return
+   const locked=!admin()||pending||code==='working'
+   choice.disabled=save.disabled=locked
+   apply.disabled=locked||!(+mask&(1<<choice.selectedIndex))
+   options.forEach((o,i)=>o.textContent=names[i]+(+mask&(1<<i)?' ✓':' · '+t('пусто','pusty','empty')))
+   info.textContent=(+slot?names[slot-1]+' · ':'')+(messages[code]??t('Не удалось проверить пороги. Проверь основную копию.','Nie udało się potwierdzić progów. Sprawdź główną kopię.','Threshold check failed. Check the main backup.'))
+  }
+  choice.onchange=paint
+  const send=async load=>{
+   if(!admin()||(load?apply:save).disabled)return
+   const slot=choice.value
+   const action=load?t('Записать в радар 32 порога из пресета','Zapisać w radarze 32 progi zestawu','Write 32 thresholds to the radar from'):
+    t('Заменить содержимое пресета текущими порогами','Zastąpić zestaw bieżącymi progami','Replace the preset with current thresholds')
+   if(!confirm(action+' · '+names[+slot-1]+'?'))return
+   failure.textContent='';pending=true;paint()
+   try{await write(key,(load?'load-':'save-')+slot)}
+   catch{error()}
+   finally{pending=false;paint()}
+  }
+  save.onclick=()=>send(false)
+  apply.onclick=()=>send(true)
+  return paint
+ }
+ if(page===3){
+  const [, , , ,power,glare,estimate,ambient]=roomKeys
+  const title=t('Лимит, мВт','Limit, mW','Limit, mW')
+  field(power,title,null,null,4800,5)
+  field(glare,t('Засветка при белом 100 %, лк','Odblask przy 100% bieli, lx','Glare at 100% white, lx'),null,null,10000,1)
+  const output=make(box,'div','','note')
+  make(box,'p',t('Расчёт для каналов RGB. Потребление платы и ток покоя сюда не входят. Нулевой лимит гасит кольцо. Нулевая засветка отключает поправку.',
+   'Szacunek dla kanałów RGB bez poboru płytki i prądu spoczynkowego. Limit 0 wygasza pierścień. Odblask 0 wyłącza korektę.',
+   'Estimated RGB load excludes board and idle power. A zero limit turns the ring off. Zero glare disables correction.'),'explain')
+  const detail=make(box,'details')
+  make(detail,'summary',t('Рассчитать засветку','Oblicz odblask','Calculate glare'))
+  make(detail,'p',t('При неизменном свете запиши показания датчика с выключенным кольцом и с ровным белым светом. Достаточно небольшой яркости. Введи расчётную мощность при втором замере.',
+   'Przy stałym oświetleniu odczytaj czujnik przy wyłączonym pierścieniu i przy stałej bieli. Wystarczy mała jasność. Wpisz szacowaną moc przy drugim pomiarze.',
+   'Keep room lighting constant. Read the raw sensor with the ring off and with steady white light. Low brightness is enough. Enter the estimated power from the second reading.'),'explain')
+  const inputs=[t('Без кольца, лк','Bez pierścienia, lx','Ring off, lx'),t('С кольцом, лк','Z pierścieniem, lx','Ring on, lx'),t('Белый свет, мВт','Biel, mW','White light, mW')].map((name,i)=>{
+   const label=make(detail,'label',name)
+   label.style.cssText='display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;margin:8px 0'
+   const input=make(label,'input')
+   Object.assign(input,{type:'number',step:'any',min:0,max:i===2?4800:100000,required:true})
+   input.style.cssText='width:90px;max-width:100%;box-sizing:border-box'
+   return input
+  })
+  const suggestion=make(detail,'output')
+  detail.oninput=()=>{
+   const [off,on,mw]=inputs.map(el=>el.valueAsNumber)
+   const result=Math.round((on-off)*4800/mw)
+   const ok=inputs.every(el=>el.validity.valid)&&on>=off&&mw>0&&result<=10000
+   suggestion.textContent=ok?t('Введи в поле засветки ','Wpisz w polu odblasku ','Enter in the glare field ')+result+' lx':t('Проверь три замера','Sprawdź trzy pomiary','Check all three readings')
+  }
+  return ()=>{
+   show(number(read(power))!==null&&number(read(glare))!==null)
+   updates.forEach(fn=>fn())
+   output.textContent=t('Оценка RGB ','Szacowana moc RGB ','Estimated RGB ')+(number(read(estimate))??'—')+' mW · '+t('с поправкой ','po korekcie ','adjusted ')+(number(read(ambient))??'—')+' lx'
+  }
+ }
+ if(page===4){
+  const scenes=['Disabled','Guide','Dawn','Guide + dawn']
+  const names=t(['Выключено','Ориентир','Рассвет','Ориентир и рассвет'],['Wyłączone','Światło nocne','Świt','Światło nocne i świt'],scenes)
+  field(roomKeys[2],t('Режим','Tryb','Mode'),names,scenes)
+  make(box,'p',t('Ориентир включается в темноте при присутствии, до 0,5 %. Рассвет плавно нарастает последние 30 минут ночи, до 5 %. Действуют настройки кольца и ночной лимит. Белый светильник имеет приоритет.',
+   'Światło nocne działa w ciemności przy obecności, do 0,5%. Świt narasta przez ostatnie 30 minut nocy, do 5%. Obowiązują ustawienia pierścienia i limit nocny. Biała lampka ma pierwszeństwo.',
+   'The guide needs darkness and presence, up to 0.5%. Dawn rises over the last 30 minutes of quiet hours, up to 5%. Ring settings and the night cap apply. The white lamp takes priority.'),'explain')
+  const preview=make(box,'details')
+  make(preview,'summary',t('Предпросмотр без включения кольца','Podgląd bez włączania pierścienia','Preview without lighting the ring'))
+  const strip=make(preview,'div')
+  strip.style.cssText='position:relative;width:144px;height:144px;background:#1a1d24;border-radius:50%;margin:12px auto'
+  const pixels=Array.from({length:16},(_,i)=>{
+   const p=make(strip,'span')
+   p.style.cssText='position:absolute;width:15px;height:15px;left:64.5px;top:64.5px;border-radius:50%;transform:rotate('+(i*22.5)+'deg) translateY(-57px)'
+   return p
+  })
+  const title=make(preview,'label',t('Ход рассвета','Przebieg świtu','Dawn progress'))
+  title.style.cssText='display:block;text-align:center'
+  const slider=make(title,'input')
+  Object.assign(slider,{type:'range',min:0,max:30,value:0,step:1})
+  slider.style.cssText='width:100%;margin:12px 0'
+  const text=make(strip,'div')
+  text.style.cssText='position:absolute;inset:30px 21px;display:grid;place-items:center;white-space:pre-line;text-align:center;font:500 13px/1.5 system-ui;color:#fff'
+  slider.oninput=()=>{
+   const n=+slider.value/30,count=4+Math.floor(n*12)
+   pixels.forEach((v,j)=>v.style.background=j<count?'rgb(255,'+Math.floor(48+104*n)+','+Math.floor(44*n)+')':'#353942')
+   text.textContent=(n?names[2]+'\n'+slider.value+'/30 '+t('мин','min','min'):names[1])+'\n'+count+'/16 LED'
+  }
+  slider.oninput()
+  return ()=>{
+   const value=read(roomKeys[2])
+   box.style.display=scenes.includes(value)?'block':'none'
+   updates.forEach(fn=>fn())
+  }
+ }
+ const rooms=['Manual','Bedroom','Living room','Hallway','Office']
+ field(roomKeys[0],t('Комната','Pokój','Room'),t(['Вручную','Спальня','Гостиная','Коридор','Кабинет'],['Ręcznie','Sypialnia','Salon','Korytarz','Gabinet'],rooms),rooms)
+ const manual=field(roomKeys[1],t('Дальность, см · 0 без фильтра','Zasięg, cm · 0 bez filtra','Range, cm · 0 disables filter'))
+ const summary=make(box,'div','','note')
+ make(box,'div',t('Профиль влияет на присутствие и свет. Пороги радара и исходный сигнал для архива сохраняются.','Profil wpływa na obecność i światło. Progi radaru i surowy sygnał w archiwum pozostają bez zmian.','The profile controls presence and lighting. Radar thresholds and the raw signal for history stay unchanged.'),'explain')
+ return ()=>{
+  const i=rooms.indexOf(read(roomKeys[0]))
+  box.hidden=i<0
+  box.style.display=i<0?'none':'block'
+  if(i<0)return
+  updates.forEach(fn=>fn())
+  manual.style.display=i?'none':'flex'
+  const [cm,ms]=[[+read(roomKeys[1]),0],[400,1500],[550,750],[250,0],[300,1000]][i]
+  summary.textContent=!Number.isFinite(cm)?'—':cm?
+   t('До ','Do ','Up to ')+cm+t(' см · подтверждение ',' cm · potwierdzenie ',' cm · confirmation ')+ms+t(' мс',' ms',' ms'):
+   t('Без фильтра расстояния и задержки','Bez filtra odległości i opóźnienia','No range filter or extra delay')
+ }
+}
+// End room profiles and lighting
 // Thermal Test protocol v1. Keep this block identical in both panels.
 const thermalEnds=[900,1500,2100,2700,3300,5100,6300]
 function thermalReport(samples,complete,external){
@@ -1317,7 +1502,7 @@ class Zeref extends HTMLElement{
   const langs=Object.keys(states).filter(k=>k.startsWith('select.')&&languages.every(l=>states[k].attributes.options?.includes(l))&&
    (this.cfg.language_entity===k||labels['Zeref UI language'].some(n=>[reg[k]?.original_name,states[k].attributes.friendly_name].some(x=>x?.endsWith(n)))));
   const lang=this.cfg.language_entity||(langs.length===1?langs[0]:null);
-  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.5.1 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
+  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.6.0 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
   const map={'Zeref UI language':lang}, ids=Object.keys(states).filter(k=>device(k)===device(lang));
   for(const [name,names] of Object.entries(labels)){
    const dom=rows.find(x=>x[4]===name)?.[1]||'sensor';
@@ -1328,6 +1513,7 @@ class Zeref extends HTMLElement{
   map['Zeref UI language']=lang;
   const system=['sensor/Zeref Occupancy ratio','update/Zeref Firmware','button/Zeref Check firmware','switch/Zeref Auto install','button/Zeref OTA cancel','time/Zeref OTA begin','time/Zeref OTA end']
   for(const name of ['last check','next check','release notes','countdown','history','hardware','esphome','uptime','ip','mac','size','pm backup','status'])system.push('sensor/Zeref OTA '+name)
+  system.push(...roomKeys)
   system.push('sensor/Zeref Thermal status','sensor/Zeref Thermal series')
   system.push('button/Zeref Service probe','button/Zeref Service reset WiFi',...['health','boot','rollback','resets','action','events'].map(k=>'sensor/Zeref Service '+k))
   for(const key of system){
@@ -1463,6 +1649,18 @@ l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
    })
    navigation99(main,add,i,this.tab,j=>{this.tab=j;this.draw()})
    if(this.tab!==13)add(main,'div',hints[this.tab][i],'hint');const area=add(main,'section'),err=add(main,'div','','bad');err.setAttribute('role','alert');
+   const roomValue=k=>{
+    const state=this.h.states[m[k]]?.state
+    // Match ESPHome's display precision for the two lighting sensors.
+    return k.startsWith('sensor/')&&typeof state==='string'&&state.trim()&&Number.isFinite(+state)?(+state).toFixed(1):state
+   }
+   const paintRoom=roomUI(main,add,t,this.tab,roomValue,(k,value)=>{
+    if((this.tab===3||this.tab===6)&&!this.h.user?.is_admin)throw Error()
+    const select=k.startsWith('select/')
+    return this.h.callService(k.split('/')[0],select?'select_option':'set_value',
+      {entity_id:m[k],...select?{option:value}:{value:k.startsWith('text/')?value:+value}})
+   },()=>!!this.h.user?.is_admin)
+   if(paintRoom)this.updates.push(paintRoom)
    if(this.tab===10||this.tab===11)analytics98(area,add,t,i,(hours,active,week)=>recorder98(this.h,m,hours,active,week),this.tab===11,()=>[37,38].map(n=>this.h.states[m[rows[n][4]]]?.state),options100(this,m))
    const device=this.registry.find(r=>r.entity_id===lang)?.device_id
    const station=h.devices?.[device]
@@ -1849,7 +2047,7 @@ function paintFirmware(){
     }
     el.ariaLabel=title;this.updates.push(()=>{const a=this.h.states[id];el.disabled=(['button','switch','select','time','number'].includes(d)&&!this.h.user?.is_admin&&[51,52,53,63,64,65].includes(rows.findIndex(r=>r[4]===k)))||!a||a.state==='unavailable'||this.h.states[lang]?.state==='unavailable';if(a)update(a)})
    }
-   add(main,'footer','Zeref HA 0.5.1  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
+   add(main,'footer','Zeref HA 0.6.0  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
   }
   this.updates.forEach(fn=>fn())
  }
