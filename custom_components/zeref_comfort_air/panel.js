@@ -15,7 +15,7 @@ const hints=[
 ['Отключи краткие отчёты радара. Зоны G3–G15 по умолчанию отключены в Home Assistant.','Wyłącz skrócone raporty. Strefy G3–G15 są domyślnie wyłączone w Home Assistant.','Disable minimal reporting. Enable G3–G15 manually in Home Assistant.']];
 groups.push(['История','Historia','History'],['Ночной отчёт','Raport nocny','Night report'])
 hints[10]=['Варшава · выбери точку на графике. Прогноз по последним замерам.','Warszawa · wybierz punkt. Prognoza z ostatnich pomiarów.','Warsaw · select a point. Forecast uses recent readings.']
-hints[11]=['График за весь период. Ниже отчёты по часам ночного режима.','Wykres całego okresu. Poniżej raporty z godzin nocnych.','Chart covers the whole period. Night summaries use quiet hours.']
+hints[11]=['Zeref Sleep · Выберите ночь под графиком. В недельной сводке только завершённые ночи.','Zeref Sleep · Wybierz noc pod wykresem. Tydzień obejmuje tylko zakończone noce.','Zeref Sleep · Select a night below the chart. The weekly view includes completed nights only.']
 groups.push(['Климат','Klimat','Climate'],['Zeref Home','Zeref Home','Zeref Home'])
 hints[12]=['Выбирай только подходящие внешние устройства. Удали конфликтующие автоматизации. Правила работают в HA без открытой панели.','Wybierz odpowiednie urządzenia zewnętrzne. Usuń kolidujące automatyzacje. Reguły działają w HA po zamknięciu panelu.','Choose suitable external devices. Remove conflicting automations. Rules run in HA with the panel closed.']
 hints[13]=['Для групповых действий отметь комнаты. Во время OTA оставь вкладку открытой.','Zaznacz pokoje. Podczas OTA nie zamykaj karty.','Select rooms for group actions. Keep this tab open during OTA.']
@@ -242,28 +242,231 @@ function thermalUI(root,make,t,io,compact=false){
  return paint
 }
 // End Thermal Test protocol
-function trend98(list){
- const ok=list.filter(p=>Number.isFinite(p[1])&&p[1]>0),last=ok.at(-1)
- if(!last)return {}
- let seq=[last]
- for(let j=ok.length-2;j>=0&&last[0]-ok[j][0]<=1800&&seq[0][0]-ok[j][0]<=420;j--)seq.unshift(ok[j])
- let rate
- if(seq.length>=4){
-  const x=seq.map(p=>(p[0]-last[0])/60),mx=x.reduce((s,n)=>s+n,0)/x.length
-  rate=seq.reduce((s,p,i)=>s+(x[i]-mx)*p[1],0)/x.reduce((s,n)=>s+(n-mx)**2,0)
+// CO2 analysis • shared by the station and HA. Times are bucket starts in seconds.
+const airBackground=420
+function co2Bins(list,step,end){
+ const bins=new Map()
+ for(const p of list){
+  const dt=typeof step==='function'?step(p):step
+  const stamp=p[0],ts=Math.floor(stamp/300)*300
+  if(!Number.isFinite(ts)||ts+300>end||!(dt>0&&dt<=300)||!Number.isFinite(p[1])||p[1]<350||p[1]>40000)continue
+  if(!bins.has(ts))bins.set(ts,{n:0,sum:0,occupied:0,last:-Infinity})
+  const b=bins.get(ts)
+  if(stamp<b.last)continue
+  b.last=stamp+dt
+  const weight=Math.min(dt,ts+300-stamp)
+  b.n+=weight;b.sum+=weight*p[1]
+  if(p.radarHit)b.occupied=100
+   if(p.radarUnknown)b.missing=true
+   if(Number.isFinite(p[13])&&p[13]>=0&&p[13]<=100)b.occupied=Math.max(b.occupied,p[13])
+  else b.missing=true
  }
- let vent,events=[]
- const byTime=new Map(ok.map(p=>[p[0],p]))
- for(const b of ok){
-  const a=byTime.get(b[0]-900);if(!a)continue
-  const delta=a[1]-b[1]
-  if(b[0]-a[0]===900&&delta>=100&&delta>=a[1]*.1){
-   vent=[b[0],delta,Math.round(100*delta/a[1]),a[1],b[1]]
-   if(!events.length||b[0]-events.at(-1)[0]>=900)events.push(b)
+ const result=[]
+ for(const [ts,b] of bins){
+  if(b.n<240)continue
+  const row=[ts,b.sum/b.n]
+  row[13]=b.occupied>0?b.occupied:b.missing||b.n<300?null:0
+  result.push(row)
+ }
+ return result.sort((a,b)=>a[0]-b[0])
+}
+// Four consecutive five-minute averages. A drop can be observed without
+// enough evidence for the single-zone, no-source model.
+function decayEstimate(rows){
+ if(rows.some(p=>p[13]>0))return {reason:'occupied'}
+ if(rows.some(p=>p[13]!==0))return {reason:'presence'}
+ if(rows.some(p=>p[1]-airBackground<100))return {reason:'background'}
+ const log=rows.map(p=>Math.log(p[1]-airBackground))
+ const mean=log.reduce((a,b)=>a+b,0)/4
+ const slope=log.reduce((s,y,i)=>s+(i-1.5)*(y-mean),0)/5
+ const variance=log.reduce((s,y)=>s+(y-mean)**2,0)
+ const r2=variance?5*slope*slope/variance:0
+ if(slope>=0||r2<.95)return {reason:'fit'}
+ return {ach:-12*slope,r2}
+}
+function trend98(list){
+ const events=[]
+ let vent,previous=-Infinity
+ for(let i=3;i<list.length;i++){
+  const rows=list.slice(i-3,i+1)
+  if(rows.some((p,j)=>j&&p[0]-rows[j-1][0]!==300))continue
+  const a=rows[0],b=rows[3],delta=a[1]-b[1]
+  if(delta<100||delta<a[1]*.1)continue
+  const drops=rows.slice(1).map((p,j)=>rows[j][1]-p[1])
+  if(drops.some(x=>x< -15)||drops.filter(x=>x>=15).length<2)continue
+  // Overlapping windows of one continuous fall are a single event.
+  const separate=b[0]-previous>900
+  previous=b[0]
+  if(!separate&&delta<=vent.delta)continue
+  if(separate)events.push(b)
+  else events[events.length-1]=b
+  vent={start:a[0],end:b[0],from:a[1],to:b[1],delta,percent:Math.round(100*delta/a[1]),...decayEstimate(rows)}
+ }
+ return {events,vent}
+}
+function co2Forecast(bins,now){
+ const last=bins.at(-1)
+ if(!last)return {reason:'few'}
+ const age=(now-last[0]-150)/60
+ if(age>12.5||age<2.5)return {reason:'stale',last}
+ const seq=[last]
+ for(let j=bins.length-2;j>=0&&seq.length<7&&seq[0][0]-bins[j][0]===300;j--)seq.unshift(bins[j])
+ if(seq.length<4)return {reason:'few',last}
+ const median=values=>{
+  const a=values.sort((x,y)=>x-y),mid=Math.floor(a.length/2)
+  return a.length%2?a[mid]:(a[mid-1]+a[mid])/2
+ }
+ // Median pairwise slopes limit the influence of a single bad reading.
+ const slopes=[]
+ for(let i=1;i<seq.length;i++)for(let j=0;j<i;j++)slopes.push((seq[i][1]-seq[j][1])/(5*(i-j)))
+ const slope=median(slopes)
+ const base=median(seq.map(p=>p[1]+slope*(last[0]-p[0])/60))
+ const residuals=seq.map(p=>Math.abs(p[1]-base+slope*(last[0]-p[0])/60))
+ const tolerance=Math.max(35,base*.03)
+ const change=last[1]-seq.at(-3)[1]
+ if(residuals.at(-1)>tolerance||residuals.filter(x=>x>tolerance).length>(seq.length>=6?1:0)||
+    (Math.abs(change)>tolerance&&change*slope<0))return {reason:'unstable',last}
+ const rate=Math.abs(slope)<.5?0:slope
+ const horizon=seq.length>=6?30:15
+ // Extrapolate a straight, low-noise ramp. For a changing slope, use only
+ // the persistent part of the movement, anchored at the latest observation.
+ const clean=seq.filter((_,i)=>residuals[i]<=tolerance)
+ const steps=clean.slice(1).map((p,i)=>(p[1]-clean[i][1])*Math.sign(rate))
+ const travel=steps.reduce((s,x)=>s+Math.abs(x),0)
+ const consistent=travel?Math.max(0,steps.reduce((s,x)=>s+x,0)/travel):0
+ const straight=rate!==0&&residuals.filter(x=>x>1).length<=(seq.length>=6?1:0)&&residuals.at(-1)<=1
+ const steady=rate!==0&&steps.length>=3&&steps.at(-1)>0&&steps.at(-2)>0&&consistent>=.75
+ const limit=straight?Infinity:steady?Math.min(10,20/Math.abs(rate))*consistent:0
+ const anchor=straight?base:last[1]
+ const predict=m=>Math.round(anchor+rate*Math.min(age+m,limit))
+ const estimates=[15,30].filter(m=>m<=horizon).map(m=>[m,predict(m)])
+   .filter(([,v])=>v>=Math.min(airBackground,last[1])&&v<=40000)
+ if(!estimates.length||estimates[0][0]!==15)return {reason:'range',last}
+ const target=rate>0?1000:800
+ const eta=rate?(target-anchor)/rate-age:Infinity
+ const crossing=eta>0&&age+eta<=limit&&eta<=estimates.at(-1)[0]&&(target-last[1])*rate>0?{target,minutes:Math.ceil(eta)}:null
+ return {last,rate,span:(seq.length-1)*5,estimates,crossing,model:straight?'linear':limit?'limited':'hold'}
+}
+// Recreate each forecast using only observations available at the time.
+// The target lies halfway between the centers of two adjacent intervals.
+function forecastErrors(bins){
+ const errors=[{minutes:15,n:0,total:0},{minutes:30,n:0,total:0}]
+ for(let i=3;i<bins.length-3;i++){
+  const ts=bins[i][0]
+  const trial=co2Forecast(bins.slice(Math.max(0,i-6),i+1),ts+300)
+  if(!trial.estimates)continue
+  for(const [minutes,ppm] of trial.estimates){
+   const j=i+minutes/5
+   if(!bins[j+1]||bins[j+1][0]!==ts+minutes*60+300)continue
+   const observed=(bins[j][1]+bins[j+1][1])/2
+   const e=errors[minutes===15?0:1]
+   e.n++;e.total+=Math.abs(ppm-observed)
   }
  }
- return {last,rate,vent,events}
+ return errors.map(({minutes,n,total})=>({minutes,n,mae:n>=12?Math.round(total/n):null}))
 }
+// End CO2 analysis
+// Zeref Sleep • shared report
+// Convert a wall-time window to actual elapsed time. Split at an offset
+// change so repeated hours count twice and missing hours count zero.
+function sleepWindows(now,from,to,days=7,complete=true){
+ const hm=s=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s)?+s.slice(0,2)*3600+(+s.slice(3))*60:NaN
+ const a=hm(from),b=hm(to)
+ if(!Number.isFinite(a+b)||a===b)return []
+ const tz=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+ const wall=s=>{
+  const parts=Object.fromEntries(tz.formatToParts(new Date(s*1000)).map(x=>[x.type,+x.value]))
+  return Date.UTC(parts.year,parts.month-1,parts.day,parts.hour,parts.minute)/1000
+ }
+ const offset=s=>wall(s)-s
+ const today=Math.floor(wall(now)/86400)*86400,windows=[]
+ for(let i=0;i<days+2&&windows.length<days;i++){
+  const day=today-i*86400,start=day+a,end=day+b+(a>b?86400:0)
+  const left=start-10800,right=end+10800,before=offset(left),after=offset(right)
+  const spans=[]
+  const clip=(l,r,delta)=>{
+   l=Math.max(l,start-delta);r=Math.min(r,end-delta)
+   if(l<r)spans.push([l,r])
+  }
+  if(before===after)clip(left,right,before)
+  else{
+   let lo=left,hi=right
+   while(hi-lo>60){
+    const mid=Math.floor((lo+hi)/120)*60
+    if(offset(mid)===before)lo=mid
+    else hi=mid
+   }
+   clip(left,hi,before);clip(hi,right,after)
+  }
+  if(!spans.length||(complete?spans.at(-1)[1]>now:spans[0][0]>=now))continue
+  windows.push({date:new Date(day*1000).toISOString().slice(0,10),spans})
+ }
+ return windows
+}
+function sleepNight(window,rows,duration,lower,upper){
+ const total=window.spans.reduce((s,[l,r])=>s+r-l,0)
+ const values=[1,2,4,5,11,8],seconds=values.map(()=>0),sum=values.map(()=>0)
+ const outside=[0,0,0,0],pts=[],minutes={co2:0,pm:0,cold:0,hot:0,dry:0,humid:0}
+ let common=0,good=0,peak=null,high=0,count=0,source=null
+ for(let i=0;i<rows.length;i++){
+  const p=rows[i],start=Math.max(lower,p[0])
+  const end=Math.min(upper,p[0]+duration(p),rows[i+1]?.[0]??Infinity)
+  const overlap=(a,b)=>window.spans.reduce((s,[l,r])=>s+Math.max(0,Math.min(end,r,b)-Math.max(start,l,a)),0)
+   let w=overlap(start,end)
+  if(!w)continue
+  pts.push(p)
+  values.forEach((k,j)=>{if(Number.isFinite(p[k])){seconds[j]+=w;sum[j]+=w*p[k]}})
+  if(Number.isFinite(p[1])){
+   peak=peak===null?p[1]:Math.max(peak,p[1])
+   if(p[1]>=1000)high+=w
+  }
+  if(![1,2,4,5].every(k=>Number.isFinite(p[k])))continue
+  const kind=p.available?'states':Number.isFinite(p.fraction)?'counts':'bins'
+   source=source&&source!==kind?'mixed':kind
+   if(p.available)w=p.available.reduce((s,[l,r])=>s+overlap(l,r),0)
+   else if(kind==='counts')w*=p.fraction
+   if(!w)continue
+   const flags=[p[1]>=1000,p[2]>=15,p[4]<18||p[4]>26,p[5]<40||p[5]>60]
+  flags.forEach((bad,j)=>{if(bad)outside[j]+=w})
+  if(flags[0])minutes.co2+=w/60
+  if(flags[1])minutes.pm+=w/60
+  if(flags[2])minutes[p[4]<18?'cold':'hot']+=w/60
+  if(flags[3])minutes[p[5]<40?'dry':'humid']+=w/60
+  common+=w;count++
+  if(!flags.some(Boolean))good+=w
+ }
+ const mean=sum.map((s,j)=>seconds[j]?s/seconds[j]:null)
+ const complete=window.spans[0][0]>=lower&&window.spans.at(-1)[1]<=upper
+ const score=complete&&count>=2&&common>=total*.8?Math.round(100*good/common):null
+ return {date:window.date,total,common,good,score,outside,mean,peak,high,seconds,pts,minutes,source}
+}
+// Only compare a night with itself and earlier completed nights in the view.
+function morningAdvice(night,nights){
+ if(night.score===null)return {state:'insufficient',tips:[]}
+ const past=nights.filter(n=>n.date<=night.date&&n.score!==null).slice(0,7)
+ const eligible=key=>night.minutes[key]>=30
+ const keys=['co2','pm','cold','hot','dry','humid'].filter(eligible)
+ const factors=keys.filter(k=>!(k==='hot'&&eligible('cold')||k==='humid'&&eligible('dry')))
+ const candidates=factors.map(k=>{
+  const both=k==='cold'&&eligible('hot')?'hot':k==='dry'&&eligible('humid')?'humid':null
+  const reason=both?(k==='cold'?'tempSwing':'rhSwing'):k
+  return {reason,duration:night.minutes[k]+(both?night.minutes[both]:0),
+   repeats:past.filter(n=>n.minutes[k]>=30&&(!both||n.minutes[both]>=30)).length,compared:past.length}
+ })
+  // Treat durations within one quarter-hour of the leader as a tie.
+  // Pick from each group in fixed factor order. Pairwise fuzzy sorts are not transitive.
+  const tips=[]
+  while(candidates.length&&tips.length<2){
+   const longest=Math.max(...candidates.map(x=>x.duration))
+   const group=candidates.filter(x=>longest-x.duration<=15)
+   for(const item of group){
+    candidates.splice(candidates.indexOf(item),1)
+    if(tips.length<2)tips.push({...item,tied:group.length>1})
+   }
+  }
+ return {state:tips.length?'tips':night.good===night.common?'inRange':'brief',tips}
+}
+// End Zeref Sleep
 function analytics98(root,make,t,lang,source,night,quiet,options={}){
  const locale=['ru-RU','pl-PL','en-GB'][lang],fmt=v=>Number.isFinite(v)?v.toLocaleString(locale,{maximumFractionDigits:1}):'—'
  const date=v=>new Date(v*1000).toLocaleString(locale,{timeZone:'Europe/Warsaw',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})
@@ -291,7 +494,7 @@ function analytics98(root,make,t,lang,source,night,quiet,options={}){
  if(device)for(const [id,name] of [['','—'],...options.devices])make(device,'option',name).value=id
  const apply=make(tools,'button',t('Применить','Zastosuj','Apply')),clear=make(tools,'button',t('Сбросить','Wyczyść','Clear'))
  make(extras,'p',t('Даты по часам браузера в пределах выбранного периода. Ночные отчёты по Варшаве.','Daty według zegara przeglądarki w wybranym okresie. Noce według czasu Warszawy.','Dates use browser time within the selected period. Nights use Warsaw time.'))
- let full=[],overlay=[],runs=[],focus=null,lower=0,upper=0,cutover=0,stepArchive=0,warning='',mode='',equipment=''
+ let full=[],overlay=[],previousDay=[],runs=[],focus=null,lower=0,upper=0,cutover=0,stepArchive=0,warning='',mode='',equipment=''
  const exportJSON=(name,obj)=>file98(name,JSON.stringify(obj,null,2),'json')
  const bounds=()=>{const l=left.value?Date.parse(left.value)/1000:lower,r=right.value?Date.parse(right.value)/1000:upper;return [Math.max(lower,l),Math.min(upper,r)]}
  const clip=()=>{let [l,r]=bounds();if(focus)[l,r]=focus;return [l,r]}
@@ -308,10 +511,19 @@ function analytics98(root,make,t,lang,source,night,quiet,options={}){
   plot.replaceChildren();below.replaceChildren()
   const [fromTime,toTime]=clip()
   records=full.filter(p=>p[0]>=fromTime&&p[0]<=toTime)
-  json.disabled=csv.disabled=!records.length
-  if(!(toTime>fromTime)){status.textContent=t('Проверь даты и период','Sprawdź daty i zakres','Check dates and range');return}
+  const day=mode==='day'&&!left.value&&!right.value&&!focus
+   csv.disabled=!records.length
+   // A midnight snapshot can have no points today and a zero-width viewport.
+   // Never reuse yesterday's values as current observations.
+   json.disabled=!day&&!records.length
+   json.onclick=()=>exportJSON('air',{fromTime,toTime,step,legacyStep:stepArchive,columns:['unix_s','CO2_ppm','PM25','PM10','T_C','RH_pct','VOC','NOx','Zeref','PM1','PM4','lx','UV','presence_pct'],records,comparison:mode,...(day?{previousDay}:{}),aligned:overlay.filter(p=>p[0]>=fromTime&&p[0]<=toTime),equipment,enabled:runs.filter(([l,r])=>l<toTime&&r>fromTime).map(([l,r])=>[Math.max(l,fromTime),Math.min(r,toTime)])})
+   if(day&&fromTime===toTime){
+    status.textContent=t('Пока нет измерений за сегодня','Brak dzisiejszych pomiarów','No samples yet today')
+    return
+   }
+   if(!(toTime>fromTime)){status.textContent=t('Проверь даты и период','Sprawdź daty i zakres','Check dates and range');return}
   const k=+metric.value+1,unit=units[k-1],a=records.filter(p=>Number.isFinite(p[k])),y=a.map(p=>p[k])
-  const duration=p=>p[0]<cutover?stepArchive:step
+  const duration=p=>p.sleepStep||(p[0]<cutover?stepArchive:step)
   const coverage=Math.min(100,100*a.reduce((sum,p)=>sum+Math.min(duration(p),toTime-p[0]),0)/(toTime-fromTime))
   status.textContent=warning+date(fromTime)+' – '+date(toTime)+' · '+(step<60?step+' s':step/60+' min')+' · '+a.length+t(' интервалов',' przedziałów',' intervals')+' · '+t('Покрытие','Pokrycie','Coverage')+' '+fmt(coverage)+' %'
   if(stepArchive>step)status.textContent+=' · '+t('Архив','Archiwum','Archive')+' '+stepArchive/60+' min'
@@ -376,7 +588,7 @@ function analytics98(root,make,t,lang,source,night,quiet,options={}){
     make(plot,'p',t('Бирюзовая полоса · включено','Turkusowy pasek · włączone','Teal strip · enabled')+' · '+device.selectedOptions[0].textContent)
    }
    if(second&&b.length)drawSeries(b,second,Math.min(...other),Math.max(...other),'#ed8d27')
-   for(const v of trend98(records).events||[]){c.fillStyle='#009688';c.fillRect(xPos(v),3,4,8)}
+   for(const v of trend98(co2Bins(records,duration,toTime)).events){c.fillStyle='#009688';c.fillRect(xPos(v),3,4,8)}
    make(plot,'p',t('Фиолетовый внизу — присутствие. Зелёные отметки — резкое снижение CO₂.','Fiolet na dole oznacza obecność. Zielone znaczniki to spadek CO₂.','Purple below marks presence. Green ticks mark CO₂ drops.')+(second?t(' Оранжевая линия со своей шкалой.',' Pomarańczowa linia ma osobną skalę.',' Orange uses an independent scale.'):''))
    if(zones[k])make(plot,'p',t('Границы цветовых зон','Granice stref','Zone boundaries')+' · '+zones[k].join(' / ')+' '+unit)
    const point=line(plot,date(start),date(stop))
@@ -397,62 +609,180 @@ function analytics98(root,make,t,lang,source,night,quiet,options={}){
    line(plot,t('Мин. / среднее / макс.','Min. / średnia / maks.','Min / mean / max'),[Math.min(...y),weighted(a,k),Math.max(...y)].map(fmt).join(' / ')+' '+unit)
   }
   csv.disabled=!records.length
-  json.onclick=()=>exportJSON('air',{fromTime,toTime,step,legacyStep:stepArchive,columns:['unix_s','CO2_ppm','PM25','PM10','T_C','RH_pct','VOC','NOx','Zeref','PM1','PM4','lx','UV','presence_pct'],records,comparison:mode,aligned:overlay.filter(p=>p[0]>=fromTime&&p[0]<=toTime),equipment,enabled:runs.filter(([l,r])=>l<toTime&&r>fromTime).map(([l,r])=>[Math.max(l,fromTime),Math.min(r,toTime)])})
   csv.onclick=()=>file98('air','UTC,CO2_ppm,PM25_ug_m3,PM10_ug_m3,T_C,RH_pct,VOC,NOx,Zeref,PM1,PM4,lx,UV,presence_pct\n'+records.map(p=>[new Date(p[0]*1000).toISOString(),...p.slice(1).map(v=>Number.isFinite(v)?+v.toFixed(2):'')].join(',')).join('\n'))
   const info=(title)=>{const box=make(below,'ha-card','','ac98');make(box,'h3',title);return box}
   if(night){
-   const [from,to]=quiet().map((s,i)=>/^\d\d:\d\d/.test(s||'')?s.slice(0,5):i?'07:00':'22:00')
-   const nights=new Map(),tz=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
-   for(const p of records){
-    const stamp=tz.format(new Date(p[0]*1000)),clock=stamp.slice(-5),ymd=stamp.slice(0,10)
-    if(!(from<to?clock>=from&&clock<to:clock>=from||clock<to))continue
-    const key=new Date(Date.parse(ymd)-(clock<from?86400000:0)).toISOString().slice(0,10)
-    if(!nights.has(key))nights.set(key,[])
-    nights.get(key).push(p)
+   const [from,to]=quiet().map(s=>(s||'').slice(0,5))
+   const week=+range.value===168&&!focus&&!left.value&&!right.value&&mode!=='day'
+   const windows=sleepWindows(toTime,from,to,week?7:Math.ceil((toTime-fromTime)/86400)+2,week)
+   const report=info(week?'Zeref Sleep · '+t('7 ночей','7 nocy','7 nights'):t('Ночной отчёт','Raport nocny','Night report'))
+   report.classList.add('sleep110')
+   if(!windows.length){
+    make(report,'p',t('Для отчёта задайте разное время начала и конца ночи.','Ustaw różne godziny rozpoczęcia i zakończenia nocy.','Set distinct quiet hours start and end times.'))
+    return
    }
-   const report=info(t('Ночной отчёт','Raport nocny','Night report')+' · '+from+' – '+to),out=[]
-   report.classList.add("intro99")
-   make(report,'p',t('Скрыты ночи с менее чем двумя интервалами по каждому показателю.','Ukryto noce z mniej niż dwoma przedziałami dla każdego parametru.','Nights with fewer than two intervals for every metric are hidden.'))
-   make(report,'p',t('Средние за доступные интервалы. Дата начала ночи, Варшава.','Średnie z dostępnych przedziałów. Data początku nocy, Warszawa.','Available interval means. Night start date, Warsaw.'))
-   for(const [key,pts] of [...nights].reverse()){
-    const data=j=>pts.map(p=>p[j]).filter(Number.isFinite),co=data(1)
-    if(Math.max(...[1,2,4,5,8,11].map(j=>data(j).length))<2)continue
-    const minutes=pred=>pts.reduce((sum,p)=>sum+(Number.isFinite(p[1])&&pred(p[1])?Math.min(duration(p),toTime-p[0]):0),0)/60
-    const stats=[weighted(pts,1),co.length?Math.max(...co):null,weighted(pts,2),weighted(pts,4),weighted(pts,5),minutes(x=>x>=1000),minutes(()=>true),weighted(pts,11),weighted(pts,8),step<=300?(trend98(pts).events?.length||0):null]
-    out.push([key,...stats.map(x=>x===null?'':+x.toFixed(2))])
-    const box=info(new Date(key+'T12:00:00Z').toLocaleDateString(locale,{day:'numeric',month:'long',year:'numeric',timeZone:'Europe/Warsaw'}))
-    const mins=s=>Number(s.slice(0,2))*60+Number(s.slice(3))
-    const total=(mins(to)-mins(from)+1440)%1440||1440
-    line(box,t('Покрытие CO₂','Pokrycie CO₂','CO₂ coverage'),fmt(Math.min(100,stats[6]*100/total))+' %')
-    line(box,t('Средний / пик CO₂','Średnie / maks. CO₂','Mean / peak CO₂'),fmt(stats[0])+' / '+fmt(stats[1])+' ppm')
-    line(box,t('Освещённость','Oświetlenie','Illuminance'),fmt(stats[7])+' lx')
-    line(box,'Zeref',fmt(stats[8])+' / 100')
-    if(step<=300)line(box,t('Снижения CO₂','Spadki CO₂','CO₂ drops'),stats[9])
-    line(box,'PM2.5',fmt(stats[2])+' µg/m³');line(box,t('Температура','Temperatura','Temperature'),fmt(stats[3])+' °C');line(box,t('Влажность','Wilgotność','Humidity'),fmt(stats[4])+' %')
-    line(box,t('CO₂ ≥ 1000 / измерено, мин','CO₂ ≥ 1000 / pomiar, min','CO₂ ≥ 1000 / sampled, min'),co.length?fmt(stats[5])+' / '+fmt(stats[6]):'—')
+   const nights=windows.filter(w=>week||w.spans.at(-1)[1]>fromTime)
+    .map(w=>sleepNight(w,full,duration,week?0:fromTime,toTime))
+   const calendar=(n,opts)=>new Date(n.date+'T12:00Z').toLocaleDateString(locale,{timeZone:'Europe/Warsaw',...opts})
+   const minUnit=t(' мин',' min',' min'),mins=s=>fmt(s/60),pct=(s,n)=>fmt(s*100/n.total)+' %'
+   const rated=nights.filter(n=>n.score!==null)
+   make(report,'p',from+' – '+to+' · '+t('Время Варшавы','Czas warszawski','Warsaw time'))
+   function drawMorning(box,n){
+    const advice=morningAdvice(n,nights)
+    const panel=make(box,'section','','morning110')
+    panel.dataset.state=advice.state
+    make(panel,'h4',t('Утренние рекомендации','Poranne wskazówki','Morning suggestions'))
+    const text={
+     insufficient:t('Данных мало. Проверьте ночное расписание и пропуски на графике.','Za mało danych. Sprawdź godziny nocne i luki na wykresie.','Too little data. Check quiet hours and gaps in the chart.'),
+     inRange:t('Все четыре показателя оставались в диапазоне в измеренные интервалы. Сохраните привычный режим.','W zmierzonych przedziałach wszystkie cztery parametry były w zakresie. Zachowaj dotychczasowe ustawienia.','All four readings were in range during the measured intervals. Keep your current routine.'),
+     brief:t('Отклонения по каждой причине длились меньше 30 минут. Посмотрите, повторятся ли они следующей ночью.','Każde odchylenie trwało łącznie mniej niż 30 minut. Sprawdź, czy powtórzy się kolejnej nocy.','Each type of deviation lasted under 30 minutes in total. Check whether it recurs tomorrow.'),
+     co2:[t('CO₂ от 1000 ppm','CO₂ od 1000 ppm','CO₂ ≥ 1000 ppm'),t('Проверьте приток воздуха. Перед проветриванием оцените качество воздуха на улице.','Sprawdź dopływ powietrza. Przed wietrzeniem sprawdź jakość powietrza na zewnątrz.','Check the air supply. Check outdoor air quality before opening a window.')],
+     pm:[t('PM2.5 от 15 мкг/м³','PM2.5 od 15 µg/m³','PM2.5 ≥ 15 µg/m³'),t('Сопоставьте пики с уличной пылью и источниками частиц в комнате. Проверьте фильтр очистителя, если он есть.','Porównaj skoki z pyłem na zewnątrz i źródłami cząstek w pokoju. Jeśli masz oczyszczacz, sprawdź filtr.','Compare peaks with outdoor particles and indoor sources. If you have an air purifier, check its filter.')],
+     cold:['T < 18 °C',t('Проверьте ночную настройку отопления и нет ли сквозняка у датчика.','Sprawdź nocne ustawienia ogrzewania i przeciągi przy czujniku.','Check the overnight heating schedule and look for drafts near the sensor.')],
+     hot:['T > 26 °C',t('Проверьте источники тепла и настройку отопления на ночь.','Sprawdź źródła ciepła i nocne ustawienia ogrzewania.','Check heat sources and the overnight heating schedule.')],
+     dry:['RH < 40 %',t('Проверьте, не нагревается ли датчик рядом с радиатором. Сравните с другим гигрометром.','Sprawdź, czy grzejnik nie ogrzewa czujnika. Porównaj z innym higrometrem.','Check for heat from a nearby radiator. Compare with another humidity sensor.')],
+     humid:['RH > 60 %',t('Проверьте источники влаги и работу вытяжки.','Sprawdź źródła wilgoci i wentylację wywiewną.','Check moisture sources and the exhaust vents.')],
+     tempSwing:[t('Перепады температуры','Wahania temperatury','Temperature swings'),t('Сравните подъёмы и спады с расписанием отопления и проветривания.','Porównaj wahania z godzinami ogrzewania i wietrzenia.','Compare the changes with heating and airing times.')],
+     rhSwing:[t('Колебания влажности','Wahania wilgotności','Humidity swings'),t('Сравните перепады с работой увлажнителя и вентиляции.','Porównaj wahania z pracą nawilżacza i wentylacji.','Compare the changes with humidifier and ventilation activity.')]
+    }
+    if(!advice.tips.length)make(panel,'p',text[advice.state])
+    if(advice.tips.length===2&&advice.tips.every(x=>x.tied)&&Math.abs(advice.tips[0].duration-advice.tips[1].duration)<=15)
+      make(panel,'small',t('Разница до 15 минут. Обе причины равноценны.','Różnica do 15 minut. Obie przyczyny są równie ważne.','Within 15 minutes. Both factors have equal priority.'))
+     for(const tip of advice.tips){
+     const [label,action]=text[tip.reason]
+     const item=make(panel,'div')
+     item.dataset.reason=tip.reason
+     make(item,'strong',label+' · '+fmt(tip.duration)+minUnit)
+     make(item,'p',action)
+     if(tip.compared>1)make(item,'small',t('Ночей с таким отклонением','Noce z takim odchyleniem','Nights with this pattern')+' · '+tip.repeats+'/'+tip.compared)
+    }
    }
-   if(out.length)make(report,'button',t('Ночи · JSON','Noce · JSON','Nights · JSON')).onclick=()=>exportJSON('night',{from,to,zone:'Europe/Warsaw',columns:'date,CO2_mean,CO2_max,PM25,T_C,RH_pct,above_1000_min,sampled_min,lux,mean_score,CO2_drops_15m'.split(','),rows:out})
-   if(!out.length)make(report,'p',t('Нет ночных данных','Brak danych nocnych','No night data'))
-   else make(report,'button',t('Ночи · CSV','Noce · CSV','Nights · CSV')).onclick=()=>file98('night','date,CO2_mean,CO2_max,PM25,T_C,RH_pct,above_1000_min,sampled_min,lux,mean_score,CO2_drops_15m\n'+out.join('\n'))
-   return
+   const drawNight=(box,n)=>{
+    const [co,pm,temp,rh,lux,zeref]=n.mean
+    const names=['CO₂','PM2.5',t('Температура','Temperatura','Temperature'),t('Влажность','Wilgotność','Humidity')]
+    if(week)drawMorning(box,n)
+    line(box,t('Индекс условий','Wskaźnik warunków','Room conditions'),n.score===null?'—':n.score+' / 100')
+    line(box,t('Покрытие по 4 показателям','Pokrycie dla 4 parametrów','Coverage for all 4 readings'),pct(n.common,n))
+    const sources={states:t('По времени доступности в HA','Według dostępności w HA','Based on HA availability'),counts:t('Оценка по числу измерений','Szacunek według liczby próbek','Estimated from sample counts'),bins:t('Оценка по интервалам архива','Szacunek według przedziałów archiwum','Estimated from archive intervals'),mixed:t('Оценка по доступным данным архива','Szacunek z dostępnego archiwum','Estimated from mixed archive data')}
+     if(n.source)make(box,'small',sources[n.source])
+     line(box,t('Измерено / всего, мин','Pomiar / całość, min','Covered / total, min'),mins(n.common)+' / '+mins(n.total))
+    if(n.score===null)make(box,'p',n.pts.length?t('Недостаточно данных за полную ночь','Za mało danych z całej nocy','Insufficient data for a full night'):t('Нет ночных данных','Brak danych nocnych','No night data'))
+    else{
+     const worst=Math.max(...n.outside)
+     if(worst)line(box,t('Дольше всего вне диапазона','Najdłużej poza zakresem','Longest outside range'),names[n.outside.indexOf(worst)]+' · '+mins(worst)+minUnit)
+     line(box,t('Все условия в диапазоне','Wszystko w zakresie','All in range'),mins(n.good)+minUnit)
+    }
+    line(box,t('Средний / пик CO₂','Średnie / maks. CO₂','Mean / peak CO₂'),fmt(co)+' / '+fmt(n.peak)+' ppm')
+    line(box,t('CO₂ ≥ 1000 / измерено, мин','CO₂ ≥ 1000 / pomiar, min','CO₂ ≥ 1000 / sampled, min'),co===null?'—':mins(n.high)+' / '+mins(n.seconds[0]))
+    line(box,'PM2.5',fmt(pm)+' µg/m³');line(box,names[2],fmt(temp)+' °C');line(box,names[3],fmt(rh)+' %')
+    line(box,t('Освещённость','Oświetlenie','Illuminance'),fmt(lux)+' lx')
+    line(box,t('Индекс воздуха Zeref','Indeks powietrza Zeref','Zeref air index'),fmt(zeref)+' / 100')
+    if(step<=300&&co!==null)line(box,t('Снижения CO₂','Spadki CO₂','CO₂ drops'),trend98(co2Bins(n.pts,duration,toTime)).events.length)
+   }
+   if(week){
+    const summary=make(report,'div','','sleepSummary')
+    make(summary,'strong',rated.length?fmt(rated.reduce((s,n)=>s+n.score,0)/rated.length)+' / 100':'—')
+    make(summary,'span',t('Средний индекс условий','Średni wskaźnik warunków','Mean room index')+' · '+t('оценено ночей','ocenione noce','nights rated')+' '+rated.length+'/7')
+    const strip=make(report,'div','','sleepStrip')
+    const detail=info('');detail.setAttribute('aria-live','polite');detail.classList.add('sleepNight')
+    const select=(n,b)=>{
+     for(const btn of strip.children)btn.setAttribute('aria-pressed',String(btn===b))
+     detail.replaceChildren()
+     make(detail,'h3',calendar(n,{day:'numeric',month:'long',year:'numeric'}))
+     drawNight(detail,n)
+    }
+    for(const n of [...nights].reverse()){
+     const btn=make(strip,'button')
+     btn.type='button';btn.dataset.night=n.date
+     make(btn,'span',calendar(n,{weekday:'short'}))
+     make(btn,'span',calendar(n,{day:'numeric'}))
+     const track=make(btn,'span','','sleepTrack')
+     if(n.score!==null)make(track,'span').style.height=n.score+'%'
+     else track.classList.add('missing')
+     make(btn,'strong',n.score??'—')
+     btn.setAttribute('aria-label',n.date+' · '+(n.score??t('Нет оценки','Brak oceny','No score')))
+     btn.onclick=()=>select(n,btn)
+    }
+    select(nights[0],strip.lastElementChild)
+   }else{
+    for(const n of nights)drawNight(info(calendar(n,{day:'numeric',month:'long',year:'numeric'})),n)
+   }
+   const how=make(report,'details')
+   make(how,'summary',t('Как оцениваются условия','Jak oceniamy warunki','How conditions are scored'))
+   make(how,'p',t('Индекс показывает долю измеренного времени, когда все четыре показателя одновременно в диапазоне. Он описывает комнату. Качество сна по нему определить нельзя.','Wskaźnik to procent zmierzonego czasu, gdy wszystkie cztery parametry są jednocześnie w zakresie. Opisuje pokój. Nie określa jakości snu.','The index is the percentage of measured time with all four readings in range. It describes the room and cannot assess sleep quality.'))
+   make(how,'p','CO₂ < 1000 ppm · PM2.5 < 15 µg/m³ · 18–26 °C · 40–60 %')
+   make(how,'p',t('Ночи подписаны по дате начала. Расчёт по средним за интервалы архива. Нужно не менее двух интервалов и 80 % ночи с четырьмя показателями. Пропуски не входят в среднее.','Data oznacza początek nocy. Obliczenia na podstawie średnich z archiwum. Potrzeba co najmniej dwóch przedziałów i 80% nocy z czterema parametrami. Pomijamy braki.','Dates mark the start of each night. Based on interval averages. At least two intervals and 80% of the night with all four readings are required. Gaps are excluded from the mean.'))
+   if(week)make(how,'p',t('Показываем до двух причин с отклонением от 30 минут. Повторы считаем по выбранной и более ранним оценённым ночам на графике.','Pokazujemy do dwóch odchyleń trwających co najmniej 30 minut. Liczymy powtórzenia w wybranej i wcześniejszych ocenionych nocach na wykresie.','Shows up to two patterns lasting at least 30 minutes. Counts include the selected night and earlier rated nights shown here.'))
+   const columns='date,CO2_mean,CO2_max,PM25,T_C,RH_pct,above_1000_min,sampled_min,lux,mean_score,CO2_drops_15m,night_min,common_min,common_pct,in_range_min,room_index,CO2_out_min,PM25_out_min,T_out_min,RH_out_min,cold_min,hot_min,dry_min,humid_min,morning_primary,morning_secondary'.split(',')
+   const out=nights.map(n=>{
+    const [co,pm,temp,rh,lux,zeref]=n.mean
+    const vals=[co,n.peak,pm,temp,rh,co===null?null:n.high/60,n.seconds[0]/60,lux,zeref,step<=300&&co!==null?(trend98(co2Bins(n.pts,duration,toTime)).events.length):null,n.total/60,n.common/60,100*n.common/n.total,n.common?n.good/60:null,n.score,...n.outside.map(s=>n.common?s/60:null)]
+    vals.push(...['cold','hot','dry','humid'].map(k=>n.common?n.minutes[k]:null))
+    const {tips}=morningAdvice(n,nights)
+    return [n.date,...vals.map(x=>Number.isFinite(x)?+x.toFixed(2):''),tips[0]?.reason||'',tips[1]?.reason||'']
+   })
+   if(out.length){
+    make(report,'button',t('Ночи · JSON','Noce · JSON','Nights · JSON')).onclick=()=>exportJSON('night',{from,to,zone:'Europe/Warsaw',step,legacyStep:stepArchive,hourlyPrefix:full.some(p=>p.sleepStep===3600),columns,rows:out})
+    make(report,'button',t('Ночи · CSV','Noce · CSV','Nights · CSV')).onclick=()=>file98('night',columns.join(',')+'\n'+out.join('\n'))
+   }else make(report,'p',t('Нет ночных данных','Brak danych nocnych','No night data'))
+   if(!week)return
   }
-  const co=info(t('Динамика CO₂','Trend CO₂','CO₂ trend')),air=info(t('Проветривание','Wietrzenie','Ventilation'))
-  const {last,rate,vent}=trend98(recent)
-  if(last&&end-last[0]<=900&&Number.isFinite(rate)){
-   const prediction=last[1]+rate*30
-   line(co,t('Тренд','Trend','Trend'),fmt(rate*60)+t(' ppm/ч',' ppm/godz.',' ppm/h'))
-   if(prediction>=350&&prediction<=40000)line(co,t('Через 30 минут','Za 30 minut','In 30 minutes'),'≈ '+fmt(prediction)+' ppm')
-   if(rate>0&&last[1]<1000&&prediction>=1000)line(co,'1000 ppm','≈ '+Math.ceil((1000-last[1])/rate)+' min')
-   make(co,'p',t('Линейная оценка по последним 15–30 минутам.','Szacunek liniowy z ostatnich 15–30 minut.','Linear estimate from the last 15–30 minutes.'))
-   make(air,'p',last[1]>=1000||prediction>=1000?t('Проверь вентиляцию и качество воздуха снаружи перед проветриванием.','Przed wietrzeniem sprawdź wentylację i jakość powietrza na zewnątrz.','Check ventilation and outdoor air before airing.'):t('Следи за динамикой CO₂.','Obserwuj trend CO₂.','Monitor the CO₂ trend.'))
-  }else make(co,'p',t('Нужны 4 свежих пятиминутных замера.','Potrzeba 4 świeżych pomiarów co 5 minut.','Waiting for four recent 5-minute readings.'))
-  if(rate<0&&last[1]>800&&end-last[0]<=900&&(last[1]-800)/-rate<=60)line(co,'↘ 800 ppm','≈ '+Math.ceil((last[1]-800)/-rate)+' min')
-  if(vent&&vent[4]>500){
-   line(air,t('Оценка обмена','Szacowana wymiana','Estimated air changes'),fmt(4*Math.log((vent[3]-420)/(vent[4]-420)))+' h⁻¹')
-   make(air,'p',t('Модель без источников CO₂, при равномерном смешении и 420 ppm снаружи.','Model bez źródeł CO₂, pełne wymieszanie i 420 ppm na zewnątrz.','Assumes no CO₂ sources, perfect mixing and 420 ppm outdoors.'))
+  const bins=recent.filter(p=>p[0]>=end-86400)
+  const forecast=co2Forecast(bins,end),{vent,events}=trend98(bins)
+  const co=info(t('Прогноз CO₂','Prognoza CO₂','CO₂ forecast')),air=info(t('Проветривание за 24 ч','Wietrzenie w ciągu 24 h','Ventilation over 24 h'))
+  co.classList.add('forecast110');air.classList.add('airing110')
+  co.dataset.state=forecast.reason||'ready'
+  make(co,'p',t('Расчёт на','Obliczono na','Forecast as of')+' '+date(end))
+  const {last,rate,estimates,crossing}=forecast
+  if(last)line(co,date(last[0])+t(' · 5 мин',' · 5 min',' · 5 min'),fmt(last[1])+' ppm')
+  if(estimates){
+   if(forecast.model==='hold')make(co,'p',t('Тренд слабый или меняется. За прогноз взято последнее среднее.','Trend jest słaby lub zmienny. Prognoza przyjmuje ostatnią średnią.','Weak or changing trend. Forecast uses the last average.'))
+    if(forecast.model==='limited')make(co,'p',t('Изменение ограничено первыми 10 минутами и 20 ppm.','Zmiana ograniczona do pierwszych 10 minut i 20 ppm.','Change capped at 10 minutes and 20 ppm.'))
+    line(co,t('Тренд','Trend','Trend'),(rate>0?'+':'')+fmt(rate*60)+t(' ppm/ч',' ppm/godz.',' ppm/h'))
+   for(const [minutes,ppm] of estimates){
+    const label=minutes===15?t('Через 15 минут','Za 15 minut','In 15 minutes'):t('Через 30 минут','Za 30 minut','In 30 minutes')
+    line(co,label,'≈ '+fmt(ppm)+' ppm')
+   }
+   if(crossing)line(co,(rate>0?'↗ ':'↘ ')+crossing.target+' ppm','≈ '+crossing.minutes+t(' мин',' min',' min'))
+   make(co,'p',t('Тренд за последние','Trend z ostatnich','Trend over the last')+' '+forecast.span+t(' мин. Прогноз предполагает, что приток воздуха и число людей сохранятся.',' min. Prognoza zakłada stały dopływ powietrza i liczbę osób.',' min. The forecast assumes steady airflow and occupancy.'))
+  }else{
+   const reasons={
+    few:t('Нужны четыре последовательных пятиминутных интервала.','Potrzeba czterech kolejnych przedziałów po pięć minut.','Four consecutive five-minute intervals are needed.'),
+    stale:t('Данные устарели. Обновите историю и проверьте связь со станцией.','Dane są nieaktualne. Odśwież historię i sprawdź połączenie ze stacją.','Data is stale. Refresh history and check the station connection.'),
+    unstable:t('Показания резко меняются. Дождитесь устойчивого тренда.','Odczyty zmieniają się gwałtownie. Poczekaj na stabilny trend.','Readings are changing abruptly. Wait for a steadier trend.'),
+    range:t('Тренд выходит за пределы модели. Прогноз временно скрыт.','Trend wykracza poza zakres modelu. Prognoza jest chwilowo niedostępna.','The trend is outside the model range. Forecast paused.')
+   }
+   make(co,'p',reasons[forecast.reason])
   }
-  if(vent)line(air,date(vent[0]),'−'+fmt(vent[1])+' ppm · −'+vent[2]+'%')
-  make(air,'p',t('Ищем снижение CO₂ за 15 минут на 10% и 100 ppm за последние сутки. Причина неизвестна.','Szukamy spadku CO₂ o 10% i 100 ppm w 15 minut w ostatniej dobie. Przyczyna nieznana.','Looks for a 10% and 100 ppm CO₂ drop in 15 minutes within 24 h. Cause unknown.'))
+  if(estimates&&(last[1]>=1000||estimates.some(([,v])=>v>=1000)))make(co,'p',t('Проверьте вентиляцию и качество воздуха на улице.','Sprawdź wentylację i jakość powietrza na zewnątrz.','Check ventilation and outdoor air quality.'))
+  const errors=forecastErrors(bins)
+  const review=make(co,'details','','review110')
+  make(review,'summary',t('Ошибка прогноза за сутки','Błąd prognozy z ostatniej doby','Forecast error over 24 h'))
+  for(const e of errors){
+   const prefix=e.minutes+t(' мин',' min',' min')
+   line(review,prefix+' · n = '+e.n,e.mae===null?'—':e.mae+' ppm')
+  }
+  make(review,'p',t('Средняя абсолютная ошибка. Для каждого расчёта берём только доступные к тому моменту показания и сравниваем прогноз с последующими замерами. Нужно 12 сравнений на каждый срок.','Średni błąd bezwzględny. Każdą prognozę wyliczamy z dostępnych wówczas danych i porównujemy z późniejszymi pomiarami. Potrzeba 12 porównań na każdy okres.','Mean absolute error. Each forecast uses only earlier data and is compared with later readings. Each horizon needs at least 12 comparisons.'))
+  air.dataset.state=vent?(vent.reason||'estimated'):'none'
+  if(vent){
+   line(air,t('Последний эпизод','Ostatni epizod','Latest episode'),date(vent.start)+' – '+date(vent.end).slice(-5))
+   line(air,t('За 15 минут','W 15 minut','Over 15 minutes'),fmt(vent.from)+' → '+fmt(vent.to)+' ppm')
+   line(air,t('Снижение CO₂','Spadek CO₂','CO₂ drop'),'−'+fmt(vent.delta)+' ppm · −'+vent.percent+'%')
+   if(vent.ach){
+    line(air,t('Кратность воздухообмена','Krotność wymiany','Air changes per hour'),'≈ '+fmt(vent.ach)+' h⁻¹')
+    make(air,'p',t('Модель предполагает равномерное перемешивание, постоянный приток, отсутствие источников CO₂ и фон 420 ppm.','Model zakłada pełne wymieszanie, stały dopływ, brak źródeł CO₂ i tło 420 ppm.','Assumes even mixing, constant airflow, no CO₂ sources and a 420 ppm background.'))
+   }else{
+    const why={
+     occupied:t('Радар фиксировал присутствие.','Radar wykrył obecność.','The radar detected presence.'),
+     presence:t('Недостаточно данных радара.','Brak pełnych danych z radaru.','Radar coverage is incomplete.'),
+     background:t('CO₂ близок к принятому фону 420 ppm.','CO₂ jest blisko założonego tła 420 ppm.','CO₂ is close to the assumed 420 ppm background.'),
+     fit:t('Снижение неравномерно.','Spadek jest nierównomierny.','The decline is uneven.')
+    }
+    make(air,'p',why[vent.reason]+' '+t('Кратность воздухообмена не рассчитана.','Nie obliczono krotności wymiany.','Air changes per hour could not be estimated.'))
+   }
+   line(air,t('Эпизодов за сутки','Epizody w ciągu doby','Episodes in 24 h'),events.length)
+  }else make(air,'p',t('В доступных данных нет устойчивого снижения.','W dostępnych danych brak trwałego spadku.','No sustained drop in the available data.'))
+  make(air,'p',t('Ищем снижение минимум на 100 ppm и 10 % за 15 минут. По нему нельзя установить, открывали ли окно.','Szukamy spadku o co najmniej 100 ppm i 10% w 15 minut. Nie potwierdza to otwarcia okna.','Looks for a drop of at least 100 ppm and 10% in 15 minutes. A drop cannot confirm that a window was opened.'))
  }
  async function load(){
   const n=++serial,h=+range.value;end=0;json.disabled=csv.disabled=true;plot.replaceChildren();below.replaceChildren();status.textContent=t('Загрузка…','Ładowanie…','Loading…')
@@ -460,16 +790,18 @@ function analytics98(root,make,t,lang,source,night,quiet,options={}){
    const active=()=>n===serial&&root.isConnected
    mode=compare.value;equipment=device?.value||'';focus=null
    const count=mode==='day'?72:h
-   const res=await source(count,active)
+   const res=await source(count,active,night&&h===168&&mode!=='day')
    if(!active())return
-   end=res.now;step=res.step;recent=res.recent||res.list
-   lower=end-h*3600;upper=end;full=res.list;overlay=[];runs=[]
-   warning=res.warning?t('Проверь Flash. ','Sprawdź pamięć. ','Check storage. '):''
-   cutover=res.first||0;stepArchive=res.legacy||0
+   end=res.now;step=res.step;recent=co2Bins(res.recent||res.list,res.recentStep||300,end)
+   lower=end-h*3600;upper=end;full=res.list;overlay=[];previousDay=[];runs=[]
+   warning=res.warning?t('Архив может быть неполным. Проверьте память. ','Archiwum może być niepełne. Sprawdź pamięć. ','History may be incomplete. Check storage. '):''
+   if(res.restored)warning+=t('Учтена прежняя история датчиков. ','Uwzględniono starsze dane czujników. ','Earlier sensor history included. ')
+    cutover=res.first||0;stepArchive=res.legacy||0
    if(mode==='day'){
     const midnight=new Date(end*1000);midnight.setHours(0,0,0,0);lower=+midnight/1000
     const prev=new Date(midnight);prev.setDate(prev.getDate()-1)
-    overlay=full.filter(p=>p[0]>=+prev/1000&&p[0]<lower).map(p=>{const d=new Date(p[0]*1000);d.setDate(d.getDate()+1);return [+d/1000,...p.slice(1)]})
+    previousDay=full.filter(p=>p[0]>=+prev/1000&&p[0]<lower)
+     overlay=previousDay.map(p=>{const d=new Date(p[0]*1000);d.setDate(d.getDate()+1);return [+d/1000,...p.slice(1)]})
    }else if(mode){
     try{overlay=(await options.other(mode,count,active)).list}catch{warning+=t('Нет данных комнаты. ','Brak danych pokoju. ','Room unavailable. ')}
    }
@@ -502,18 +834,85 @@ function options100(view,m){
   }
  }
 }
-async function recorder98(h,m,hours,active){
- const now=Math.floor(Date.now()/1000),ids=measures.map(n=>n===42?m["sensor/Zeref Occupancy ratio"]:m[rows[n][4]])
- const read=async(big,count)=>{
-  const result=await h.callWS({type:'recorder/statistics_during_period',statistic_ids:ids.filter(Boolean),period:count>720?'day':big?'hour':'5minute',types:['mean'],start_time:new Date((now-count*3600)*1000).toISOString(),end_time:new Date(now*1000).toISOString(),units:{temperature:'°C'}})
-  const map=new Map()
-  ids.forEach((id,j)=>{for(const r of result[id]||[]){
-   if(!Number.isFinite(r.mean))continue
-   const t=Math.floor(r.start/1000);if(!map.has(t))map.set(t,[t,...Array(13).fill(null)])
-   map.get(t)[j+1]=r.mean
-  }})
-  return [...map.values()].sort((a,b)=>a[0]-b[0])
+// Recorder intervals are UTC seconds. Intersect the actual availability of all
+// four sensors inside each bucket, including transitions to unknown/unavailable.
+function union110(spans){
+ const merged=[]
+ for(const [l,r] of [...spans].sort((a,b)=>a[0]-b[0])){
+  if(!(l<r))continue
+  if(merged.length&&l<=merged.at(-1)[1])merged.at(-1)[1]=Math.max(r,merged.at(-1)[1])
+  else merged.push([l,r])
  }
+ return merged
+}
+function intersect110(left,right){
+ const result=[]
+ let i=0,j=0
+ while(i<left.length&&j<right.length){
+  const [a,b]=left[i],[c,d]=right[j]
+  if(Math.max(a,c)<Math.min(b,d))result.push([Math.max(a,c),Math.min(b,d)])
+  if(b<d)i++
+  else j++
+ }
+ return result
+}
+function recorderRows110(ids,result,extra,step){
+ const map=new Map(),valid=extra?.valid||{},channels=[0,1,3,4],known=[]
+ let restored=false
+ ids.forEach((id,j)=>{
+  if(!id)return
+  const current=result[id]||[]
+  const earlier=extra?.previous?.[id]||[]
+  let first=current.reduce((t,r)=>Number.isFinite(r.mean)?Math.min(t,r.start/1000):t,Infinity)
+  const prior=[],spans=[...(valid[id]||[])]
+  let precise=valid[id]!==undefined||!Number.isFinite(first)
+  for(const old of earlier){
+   const records=(result[old]||[]).filter(r=>r.start/1000<first&&Number.isFinite(r.mean))
+   if(!records.length)continue
+   restored=true
+   // The old entity can still cover the start of the transition bucket.
+   if(valid[old]===undefined)precise=false
+   else spans.push(...intersect110(valid[old],[[-Infinity,first+step]]))
+   for(const r of records){first=Math.min(first,r.start/1000);prior.push(r)}
+  }
+  if(channels.includes(j)&&precise)known.push(union110(spans))
+  for(const r of [...prior,...current]){
+   if(!Number.isFinite(r.mean)||!Number.isFinite(r.start))continue
+   const t=Math.floor(r.start/1000)
+   if(!map.has(t))map.set(t,[t,...Array(13).fill(null)])
+   map.get(t)[j+1]=r.mean
+  }
+ })
+ const list=[...map.values()].sort((a,b)=>a[0]-b[0])
+ const common=known.length===4?known.reduce(intersect110):null
+ const hits=union110(extra?.hits||[])
+ const radar=extra?.radar
+ if(step===300)for(const p of list){
+  const bucket=[[p[0],p[0]+300]]
+  if(common)p.available=intersect110(bucket,common)
+  if(hits.length&&intersect110(bucket,hits).length)p.radarHit=true
+  if(radar&&intersect110(bucket,radar).reduce((n,[a,b])=>n+b-a,0)<300)p.radarUnknown=true
+ }
+ return {list,restored}
+}
+async function recorder98(h,m,hours,active,week=false){
+ const now=Math.floor(Date.now()/1000),ids=measures.map(n=>n===42?m["sensor/Zeref Occupancy ratio"]:m[rows[n][4]])
+ let extra=null,restored=false
+ if([0,1,3,4].every(j=>ids[j])){
+  try{
+   extra=await h.callWS({type:'zeref_comfort_air/sleep_sources',week,co2:ids[0],pm:ids[1],temp:ids[3],rh:ids[4]})
+  }catch{} // Recorder or the optional station mapping may be unavailable.
+  if(!active())throw Error()
+ }
+ const requested=[...new Set([...ids.filter(Boolean),...Object.values(extra?.previous||{}).flat()])]
+ const read=async(big,count)=>{
+  const result=await h.callWS({type:'recorder/statistics_during_period',statistic_ids:requested,period:count>720?'day':big?'hour':'5minute',types:['mean'],start_time:new Date((now-count*3600)*1000).toISOString(),end_time:new Date(now*1000).toISOString(),units:{temperature:'°C'}})
+  const rows=recorderRows110(ids,result,extra,count>720?86400:big?3600:300)
+  restored||=rows.restored
+  return rows.list
+ }
+ // Keep Recorder gaps visible instead of filling half-hour bins from one sample.
+ if(week)return {list:await read(false,194),now,step:300,restored}
  const recent=await read(false,24);if(!active())throw Error()
  if(hours===1&&h.callApi){
   try{
@@ -531,11 +930,11 @@ async function recorder98(h,m,hours,active){
      buckets.get(ts)[j+1]=v
     }
    }
-   if(buckets.size)return {now,recent,step:30,list:[...buckets.values()].sort((a,b)=>a[0]-b[0])}
+   if(buckets.size)return {now,recent,step:30,restored,list:[...buckets.values()].sort((a,b)=>a[0]-b[0])}
   }catch{}
  }
  const step=hours<=24?300:hours<=168?1800:hours<=720?3600:86400
- if(hours<=24)return {list:recent,now,recent,step}
+ if(hours<=24)return {list:recent,now,recent,step,restored}
  const bins=new Map()
  for(const p of await read(hours>168,hours)){
   const ts=Math.floor(p[0]/step)*step
@@ -543,7 +942,7 @@ async function recorder98(h,m,hours,active){
   p.slice(1).forEach((v,j)=>{if(Number.isFinite(v))bins.get(ts)[j].push(v)})
  }
  const list=[...bins].map(([ts,cols])=>[ts,...cols.map(c=>c.length?c.reduce((x,y)=>x+y)/c.length:null)])
- return {list,now,recent,step}
+ return {list,now,recent,step,restored}
 }
 async function climate98(view,root,make,t,m){
  const h=view.h,dev=view.registry.find(r=>r.entity_id===m['Zeref UI language'])?.device_id
@@ -835,6 +1234,37 @@ nav.nav99{display:block;container-type:inline-size;overflow:visible;border:0;mar
 .grid98 .intro99 p{flex:1 1 270px}
 .grid98 .intro99 button{padding:9px 14px}
 .ac98 .bar98{row-gap:10px}
+.sleep110,.sleepNight{font-family:var(--primary-font-family,system-ui,sans-serif)}
+.sleep110 .sleepSummary{display:flex;align-items:center;gap:12px;margin:12px 16px;color:var(--muted);flex-wrap:wrap}
+.sleep110 .sleepSummary strong{font-size:24px;color:var(--accent);font-variant-numeric:tabular-nums}
+.sleep110 .sleepStrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:14px 10px}
+.sleep110 .sleepStrip button{display:flex;align-items:center;flex-direction:column;gap:4px;padding:8px 0;margin:0;min-width:0;font:inherit;font-size:12px;color:inherit;background:transparent;cursor:pointer}
+.sleep110 .sleepStrip button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 12%,transparent);box-shadow:inset 0 0 0 1px var(--accent)}
+.sleep110 .sleepTrack{height:68px;width:50%;max-width:22px;border-radius:6px;overflow:hidden;background:var(--line);display:flex;align-items:flex-end}
+.sleep110 .sleepTrack span{display:block;width:100%;border-radius:5px;background:var(--accent)}
+.sleep110 .sleepTrack.missing{background:repeating-linear-gradient(135deg,var(--line) 0 3px,transparent 3px 6px)}
+.sleep110 details{margin:12px 16px;color:var(--muted);line-height:1.55}
+.sleep110 details p{margin:8px 0}
+.sleep110 summary{cursor:pointer;color:var(--accent)}
+.sleep110>button{margin:6px 0 0 12px}
+.sleepNight{font-variant-numeric:tabular-nums}
+.grid98>ha-card.ac98>small{display:block;margin:4px 16px 10px;line-height:1.45}
+.review110{margin:12px 16px;line-height:1.55}
+.review110 summary{cursor:pointer;color:var(--accent)}
+.review110 p{margin:8px 0}
+.grid98:has(.sleepStrip){container-type:inline-size}
+@container (min-width:990px){
+ .grid98 .sleep110{display:grid;grid-column:1/-1;grid-template-columns:max-content minmax(0,1fr) minmax(0,1.35fr);align-items:center}
+ .grid98 .sleep110>h3,.sleep110>p,.sleep110>.sleepSummary,.sleep110>details{grid-column:1/3;margin:6px 16px}
+ .sleep110>.sleepStrip{grid-column:3;grid-row:1/6;margin:0 16px;gap:8px}
+ .sleep110>button{justify-self:start}
+}
+.morning110{margin:12px 16px 16px;border-inline-start:3px solid var(--accent);border-radius:0 12px 12px 0;background:color-mix(in srgb,var(--accent) 8%,transparent);padding:12px 14px;line-height:1.45}
+.morning110 h4{font-size:15px;margin:0 0 8px}
+.morning110 p{margin:4px 0}
+.morning110 small{color:var(--muted);font-size:13px}
+.morning110 div+div{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.forecast110,.airing110{font-family:var(--primary-font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
 .save98{margin:4px 0 12px}
 .roomList99{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
 .room99 .head99,.room99 .foot99,.summary99{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 16px}
@@ -887,7 +1317,7 @@ class Zeref extends HTMLElement{
   const langs=Object.keys(states).filter(k=>k.startsWith('select.')&&languages.every(l=>states[k].attributes.options?.includes(l))&&
    (this.cfg.language_entity===k||labels['Zeref UI language'].some(n=>[reg[k]?.original_name,states[k].attributes.friendly_name].some(x=>x?.endsWith(n)))));
   const lang=this.cfg.language_entity||(langs.length===1?langs[0]:null);
-  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.4.1 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
+  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.5.0 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
   const map={'Zeref UI language':lang}, ids=Object.keys(states).filter(k=>device(k)===device(lang));
   for(const [name,names] of Object.entries(labels)){
    const dom=rows.find(x=>x[4]===name)?.[1]||'sensor';
@@ -1033,7 +1463,7 @@ l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
    })
    navigation99(main,add,i,this.tab,j=>{this.tab=j;this.draw()})
    if(this.tab!==13)add(main,'div',hints[this.tab][i],'hint');const area=add(main,'section'),err=add(main,'div','','bad');err.setAttribute('role','alert');
-   if(this.tab===10||this.tab===11)analytics98(area,add,t,i,(hours,active)=>recorder98(this.h,m,hours,active),this.tab===11,()=>[37,38].map(n=>this.h.states[m[rows[n][4]]]?.state),options100(this,m))
+   if(this.tab===10||this.tab===11)analytics98(area,add,t,i,(hours,active,week)=>recorder98(this.h,m,hours,active,week),this.tab===11,()=>[37,38].map(n=>this.h.states[m[rows[n][4]]]?.state),options100(this,m))
    const device=this.registry.find(r=>r.entity_id===lang)?.device_id
    const station=h.devices?.[device]
    const statusId=m['sensor/Zeref Thermal status']
@@ -1419,7 +1849,7 @@ function paintFirmware(){
     }
     el.ariaLabel=title;this.updates.push(()=>{const a=this.h.states[id];el.disabled=(['button','switch','select','time','number'].includes(d)&&!this.h.user?.is_admin&&[51,52,53,63,64,65].includes(rows.findIndex(r=>r[4]===k)))||!a||a.state==='unavailable'||this.h.states[lang]?.state==='unavailable';if(a)update(a)})
    }
-   add(main,'footer','Zeref HA 0.4.1  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
+   add(main,'footer','Zeref HA 0.5.0  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
   }
   this.updates.forEach(fn=>fn())
  }

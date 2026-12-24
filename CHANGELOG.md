@@ -1,3 +1,17 @@
+## Zeref Comfort Air 0.5.0
+
+- RU · Zeref Sleep показывает семь завершённых ночей, покрытие и индекс условий комнаты. Экспорт CSV и JSON.
+- PL · Zeref Sleep pokazuje siedem zakończonych nocy, pokrycie danych i wskaźnik warunków w pokoju. Eksport CSV i JSON.
+- EN · Zeref Sleep shows seven completed nights, data coverage and a room conditions index. CSV and JSON export.
+
+- RU · Утренние рекомендации по выбранной ночи, прогноз CO₂ на 15 и 30 минут, проверка ошибки за сутки и оценка воздухообмена с учётом присутствия.
+- PL · Poranne wskazówki dla wybranej nocy, prognoza CO₂ na 15 i 30 minut, błąd z ostatniej doby i oszacowanie wymiany powietrza z uwzględnieniem obecności.
+- EN · Morning suggestions for the selected night, 15 and 30 minute CO₂ forecasts, 24-hour error review and an air exchange estimate that checks occupancy.
+
+- RU · Восстановление истории при смене имён, учёт пропусков и короткого присутствия, устойчивый порядок советов, ограничение прогноза CO₂ и экспорт JSON с полуночи.
+- PL · Historia po zmianie nazw, obsługa luk i krótkiej obecności, stabilna kolejność wskazówek, ograniczenie prognozy CO₂ i eksport JSON od północy.
+- EN · History across renames, availability gaps, short presence events, stable tips, bounded CO₂ forecasts and midnight JSON export.
+
 ## Zeref Comfort Air 0.4.1
 
 - RU · Zeref Thermal Test. Автономный цикл 105 минут, подтверждение, остановка, график, оценка и экспорт JSON.

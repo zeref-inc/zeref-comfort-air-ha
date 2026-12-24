@@ -26,6 +26,17 @@
 
 Zeref Comfort Air is an ESPHome room monitor. The panel combines CO₂, particulate matter, VOC, NOx, temperature, humidity and presence readings. See the factor limiting the Zeref score, compare 24-hour particle levels, and adjust the LED ring, automatic lamp, quiet hours and radar. Select another device without leaving the panel. Russian, Polish and English are available. The language setting is shared with the device web interface.
 
+### Zeref Sleep
+
+When Recorder history is available, weekly coverage excludes periods when any of the four sensors was unavailable.
+The panel can include earlier readings after an entity ID change when station identity and units match.
+Suggestions within 15 minutes of each other share priority. For a changing CO₂ trend, the forecast limits extrapolation.
+The day comparison JSON includes yesterday's original points even before today's first reading.
+
+Open **Air → Night report** and select 7 days. Choose a completed night to inspect room conditions. The index is the percentage of measured time with CO₂, PM2.5, temperature and humidity all in range. It requires 80% coverage and at least two intervals. It cannot measure sleep quality.
+
+The selected night shows up to two morning suggestions for deviations lasting at least 30 minutes. The CO₂ forecast for 15 and 30 minutes uses recent readings. Expand its error summary to compare past estimates with observations. Air exchange is an estimate based on a sustained CO₂ drop, no detected presence, even mixing and an assumed background of 420 ppm.
+
 ### Thermal Test
 
 With firmware 0.10.1, select **Light & sound → Thermal Test**. An administrator can prepare, confirm and stop the 105-minute test. Check the power limits first and supervise the entire cycle. The test measures air near SEN66. It cannot certify enclosure safety. Optionally compare a °C sensor from Recorder after the run. Export JSON before rebooting or starting again.
@@ -48,6 +59,17 @@ Already installed through Marketplace? Go to **Settings → Updates**, update th
 
 Zeref Comfort Air измеряет CO₂, концентрацию частиц, VOC, NOx, температуру и влажность, определяет присутствие. Панель показывает, что влияет на индекс воздуха, и сводку за сутки. Можно настроить кольцо, светильник, расписание тишины и радар. Одна панель обслуживает несколько датчиков. Выбор языка синхронизируется с веб-интерфейсом устройства.
 
+### Zeref Sleep
+
+При наличии истории состояний недельный отчёт исключает время недоступности любого из четырёх датчиков.
+После смены entity_id панель может использовать прежние данные той же станции при совпадении единиц.
+Разница до 15 минут означает равный приоритет рекомендаций. Для меняющегося тренда CO₂ ограничена
+экстраполяция. JSON сравнения дней содержит вчерашние данные и до первой сегодняшней точки.
+
+Откройте **Воздух → Ночной отчёт**, выберите 7 дней и нажмите на дату завершённой ночи. Индекс показывает долю измеренного времени, когда CO₂, PM2.5, температура и влажность одновременно находились в диапазоне. Требуется покрытие от 80 % и минимум два интервала. По индексу нельзя определить качество сна.
+
+Выберите ночь, чтобы увидеть до двух утренних рекомендаций по отклонениям от 30 минут. Прогноз CO₂ на 15 и 30 минут использует последние показания. Раскройте строку с ошибкой, чтобы сравнить прогнозы за сутки с измерениями. Оценка воздухообмена возможна при устойчивом спаде CO₂ и нулевом присутствии по радару. Предполагаются равномерное перемешивание и фон 420 ppm.
+
 ### Тест нагрева
 
 С прошивкой 0.10.1 открой **Свет и звук → Тест нагрева**. Администратор может подготовить, подтвердить и остановить тест. Проверь питание и наблюдай за всеми 105 минутами. SEN66 измеряет воздух, по этим данным нельзя судить о безопасности корпуса. После завершения можно выбрать эталон в °C из Recorder. Сохрани JSON до перезапуска или нового теста.
@@ -69,6 +91,17 @@ Zeref Comfort Air измеряет CO₂, концентрацию частиц,
 [System · oprogramowanie 0.9.3](system.png) · [0.2.4](CHANGELOG.md)
 
 Zeref Comfort Air mierzy CO₂, stężenie pyłów, VOC, NOx, temperaturę i wilgotność oraz wykrywa obecność. Panel pokazuje, co wpływa na wynik jakości powietrza, oraz podsumowanie z ostatniej doby. Możesz sterować pierścieniem LED, lampką, trybem nocnym i radarem. Jeden panel obsługuje wiele urządzeń. Wybór języka jest wspólny dla panelu i strony urządzenia.
+
+### Zeref Sleep
+
+Gdy Recorder zawiera historię stanów, raport tygodniowy pomija czas niedostępności któregokolwiek z czterech czujników.
+Po zmianie entity_id panel może uwzględnić starsze dane tej samej stacji, jeśli jednostki są zgodne.
+Wskazówki z różnicą do 15 minut mają równy priorytet. Prognoza ogranicza ekstrapolację przy zmiennym trendzie CO₂.
+Plik JSON z porównaniem dni zawiera wczorajsze dane również przed pierwszym dzisiejszym pomiarem.
+
+Otwórz **Powietrze → Raport nocny**, wybierz 7 dni i datę zakończonej nocy. Wskaźnik pokazuje procent zmierzonego czasu, gdy CO₂, PM2.5, temperatura i wilgotność były jednocześnie w zakresie. Wymaga pokrycia co najmniej 80% nocy i dwóch przedziałów. Nie określa jakości snu.
+
+Dla wybranej nocy zobaczysz do dwóch porannych wskazówek dotyczących odchyleń trwających co najmniej 30 minut. Prognoza CO₂ na 15 i 30 minut korzysta z ostatnich odczytów. Rozwiń opis błędu, aby porównać prognozy z pomiarami z ostatniej doby. Szacujemy wymianę powietrza przy trwałym spadku CO₂ i braku wykrytej obecności. Zakładamy równomierne wymieszanie i tło 420 ppm.
 
 ### Test nagrzewania
 
