@@ -6,6 +6,8 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import callback
 
+from .fields import PLATFORMS
+from .native import stations
 from .thermal import thermal
 from .sleep import sleep_sources, track_renames
 from .control import Controller, KEY, alerts, control, ws
@@ -14,7 +16,7 @@ DOMAIN = "zeref_comfort_air"
 ZONE = DOMAIN + ".time_zone"
 PANEL = "zeref-comfort-air"
 ICON = "/zeref-assets/icon.js"
-ICON_URL = ICON + "?v=0.7.0"
+ICON_URL = ICON + "?v=0.8.0"
 MODULE = "/zeref-assets/panel.js"
 
 
@@ -33,8 +35,17 @@ async def async_setup(hass, config):
 
 
 async def async_setup_entry(hass, entry):
-    """Use HA's existing entities and service permissions."""
+    """Retain the shared panel and add platforms for paired native stations."""
+    entry.runtime_data = await stations(hass, entry)
     engine = Controller(hass)
+    engine.stations = entry.runtime_data
+    engine.adopted = {
+        (station.sub.data.get("device"), uid)
+        for station in entry.runtime_data.values()
+        for uid in station.sub.data.get("adopted", {}).values()
+    }
+    if entry.runtime_data:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await engine.start()
     hass.data[KEY] = engine
     frontend.add_extra_js_url(hass, ICON_URL)
@@ -44,7 +55,7 @@ async def async_setup_entry(hass, entry):
         webcomponent_name="zeref-air-panel",
         sidebar_title="Zeref Comfort Air",
         sidebar_icon="zeref:comfort-air",
-        module_url=MODULE + "?v=0.7.0",
+        module_url=MODULE + "?v=0.8.0",
         embed_iframe=False,
         require_admin=False,
     )
@@ -54,9 +65,19 @@ async def async_setup_entry(hass, entry):
         """ESPHome subscribes to this state, including on reconnection."""
         hass.states.async_set(ZONE, hass.config.time_zone)
 
+        if event is not None:
+            for station in entry.runtime_data.values():
+                hass.async_create_task(station.async_request_refresh())
+
+    entry.async_on_unload(entry.add_update_listener(reload_stations))
     entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, sync_zone))
     sync_zone()
     return True
+
+
+async def reload_stations(hass, entry):
+    """Apply changes to paired stations without restarting HA."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_remove_entry(hass, entry):
@@ -66,6 +87,8 @@ async def async_remove_entry(hass, entry):
 
 async def async_unload_entry(hass, entry):
     """Remove only our own sidebar entry."""
+    if entry.runtime_data and not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     engine = hass.data.pop(KEY, None)
     if engine:
         engine.closed = True

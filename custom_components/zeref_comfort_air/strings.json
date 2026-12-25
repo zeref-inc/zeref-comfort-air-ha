@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Zeref Comfort Air",
-        "description": "Add a sidebar panel for all Zeref Comfort Air devices connected via ESPHome?"
+        "description": "Add one panel for ESPHome and Zeref API stations? Add Zeref API stations in the integration settings."
       },
       "confirm": {
         "title": "Zeref Comfort Air",
-        "description": "Zeref Comfort Air detected. Add one sidebar panel for all devices? Pair each device separately through ESPHome if needed."
+        "description": "Add one panel for ESPHome and Zeref API stations? Add Zeref API stations in the integration settings."
       }
     },
     "abort": {
@@ -15,5 +15,45 @@
       "not_zeref": "Unknown ESPHome project."
     },
     "flow_title": "{name}"
+  },
+  "config_subentries": {
+    "station": {
+      "title": "Zeref API station",
+      "step": {
+        "user": {
+          "title": "Zeref API station",
+          "description": "Enter the local IPv4 address and the current station panel password. If the station kept its ESPHome panel password, enter it exactly, including spaces. Use HTTP without TLS only on a trusted network.",
+          "data": {
+            "host": "IPv4 address",
+            "password": "Station panel password"
+          }
+        },
+        "reconfigure": {
+          "title": "Zeref API station",
+          "description": "Enter the local IPv4 address and the current station panel password. If the station kept its ESPHome panel password, enter it exactly, including spaces. Use HTTP without TLS only on a trusted network.",
+          "data": {
+            "host": "IPv4 address",
+            "password": "Station panel password"
+          }
+        },
+        "confirm": {
+          "title": "Confirm station",
+          "description": "Check MAC {mac}. Zeref API matches {count} of {total} ESPHome entities. All IDs will be kept. Unmatched entities will receive no new readings. Back up HA before the transfer and keep both integration entries afterwards."
+        }
+      },
+      "error": {
+        "invalid_host": "Enter a private IPv4 address without a scheme, port or path.",
+        "cannot_connect": "Cannot connect to station.",
+        "invalid_auth": "Check the station panel password, including case and spaces.",
+        "invalid_device": "A compatible Zeref API v1 station is required.",
+        "wrong_device": "Station MAC changed. Check the address.",
+        "disable_esphome": "Disable the old ESPHome entry for this station first. Keep it and a backup of HA.",
+        "conflict": "Check the station address and registry bindings. Transfer cancelled."
+      },
+      "abort": {
+        "already_configured": "Station already configured.",
+        "conflict": "Check the station address and registry bindings. Transfer cancelled."
+      }
+    }
   }
 }

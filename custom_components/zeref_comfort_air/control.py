@@ -45,6 +45,8 @@ class Controller:
         self.status = {}
         self.lock = asyncio.Lock()
         self.closed = False
+        self.adopted = set()
+        self.stations = {}
         self.since={}
         self.paused={}
         self.journal={}
@@ -61,6 +63,15 @@ class Controller:
         if not row or not row.unique_id:
             raise ValueError
         return [row.platform,row.unique_id,row.device_id]
+
+    def matches(self, entity, saved, source=True):
+        current = self.identity(entity)
+        if current == saved:
+            return True
+        # The only allowed change is an explicitly adopted measurement.
+        return (source and current[0] == "zeref_comfort_air"
+                and saved == ["esphome", *current[1:]]
+                and (current[2], current[1]) in self.adopted)
 
     def validate(self,dev,rules):
         if not isinstance(dev,str) or not dev or not isinstance(rules,dict) or not rules.keys()<=KINDS.keys():
@@ -85,7 +96,7 @@ class Controller:
                 if not item["presence"].startswith("binary_sensor."):
                     raise ValueError
             item["ids"]={k:self.identity(item[k]) for k in ("source","target","presence") if k in item}
-            if any(v[0]!="esphome" or v[2]!=dev for k,v in item["ids"].items() if k!="target"):
+            if any(v[0] not in ("esphome", "zeref_comfort_air") or v[2]!=dev for k,v in item["ids"].items() if k!="target"):
                 raise ValueError
             if item["ids"]["target"][2]==dev:
                 raise ValueError
@@ -102,7 +113,7 @@ class Controller:
             for idx,key in enumerate(item["sources"]):
                 state=self.hass.states.get(key)
                 try:
-                    valid=(self.identity(key)==item["ids"][idx] and state and 0<=time.time()-state.last_reported.timestamp()<300)
+                    valid=(self.matches(key, item["ids"][idx]) and state and 0<=time.time()-state.last_reported.timestamp()<300)
                     value=float(state.state) if valid else math.nan
                 except (TypeError,ValueError):
                     value=math.nan
@@ -146,7 +157,7 @@ class Controller:
         del rows[20:]
 
     async def apply(self,kind,r,rules):
-        if any(self.identity(r[k])!=v for k,v in r["ids"].items()):
+        if any(not self.matches(r[k], v, k!="target") for k,v in r["ids"].items()):
             return "changed"
         get=self.hass.states.get
         dst=r["target"]
@@ -243,7 +254,7 @@ async def alerts(hass,connection,msg):
                 new={}
                 for dev,item in msg["rooms"].items():
                     ids=[engine.identity(x) for x in item["sources"]]
-                    if len(ids)!=2 or not all(v[0]=="esphome" and v[2]==dev for v in ids):
+                    if len(ids)!=2 or not all(v[0] in ("esphome", "zeref_comfort_air") and v[2]==dev for v in ids):
                         raise ValueError
                     name="".join(c for c in item["name"] if c.isalnum() or c in " ._-()")[:80]
                     new[dev]={"ids":ids,"name":name,"sources":item["sources"]}

@@ -3,11 +3,11 @@
     "step": {
       "user": {
         "title": "Zeref Comfort Air",
-        "description": "Dodać panel dla wszystkich urządzeń Zeref Comfort Air połączonych przez ESPHome?"
+        "description": "Dodać wspólny panel dla stacji ESPHome i Zeref API? Stacje Zeref API można dodać w ustawieniach integracji."
       },
       "confirm": {
         "title": "Zeref Comfort Air",
-        "description": "Wykryto Zeref Comfort Air. Dodać jeden panel dla wszystkich urządzeń? Połącz każde urządzenie przez ESPHome, jeśli jeszcze nie zostało dodane."
+        "description": "Dodać wspólny panel dla stacji ESPHome i Zeref API? Stacje Zeref API można dodać w ustawieniach integracji."
       }
     },
     "abort": {
@@ -15,5 +15,45 @@
       "not_zeref": "Nieznany projekt ESPHome."
     },
     "flow_title": "{name}"
+  },
+  "config_subentries": {
+    "station": {
+      "title": "Stacja Zeref API",
+      "step": {
+        "user": {
+          "title": "Stacja Zeref API",
+          "description": "Podaj lokalny adres IPv4 i aktualne hasło do panelu stacji. Jeśli stacja zachowała hasło do panelu z ESPHome, wpisz je dokładnie, ze wszystkimi spacjami. Korzystaj z HTTP bez TLS tylko w zaufanej sieci.",
+          "data": {
+            "host": "Adres IPv4",
+            "password": "Hasło do panelu stacji"
+          }
+        },
+        "reconfigure": {
+          "title": "Stacja Zeref API",
+          "description": "Podaj lokalny adres IPv4 i aktualne hasło do panelu stacji. Jeśli stacja zachowała hasło do panelu z ESPHome, wpisz je dokładnie, ze wszystkimi spacjami. Korzystaj z HTTP bez TLS tylko w zaufanej sieci.",
+          "data": {
+            "host": "Adres IPv4",
+            "password": "Hasło do panelu stacji"
+          }
+        },
+        "confirm": {
+          "title": "Potwierdź stację",
+          "description": "Sprawdź adres MAC {mac}. Z {total} encji ESPHome dopasowano do Zeref API {count}. Przeniesienie zachowa wszystkie identyfikatory. Pozostałe encje nie otrzymają nowych odczytów. Przed przeniesieniem utwórz kopię zapasową HA. Po przeniesieniu zachowaj oba wpisy integracji."
+        }
+      },
+      "error": {
+        "invalid_host": "Podaj prywatny adres IPv4 bez protokołu, portu i ścieżki.",
+        "cannot_connect": "Nie można połączyć się ze stacją.",
+        "invalid_auth": "Sprawdź hasło do panelu stacji, w tym wielkość liter i spacje.",
+        "invalid_device": "Wymagana jest stacja Zeref API v1.",
+        "wrong_device": "Zmieniony MAC stacji. Sprawdź adres.",
+        "disable_esphome": "Najpierw wyłącz poprzedni wpis tej stacji w ESPHome. Zachowaj go i kopię zapasową HA.",
+        "conflict": "Sprawdź adres stacji i powiązania w rejestrze. Przeniesienie anulowano."
+      },
+      "abort": {
+        "already_configured": "Stacja jest już podłączona.",
+        "conflict": "Sprawdź adres stacji i powiązania w rejestrze. Przeniesienie anulowano."
+      }
+    }
   }
 }

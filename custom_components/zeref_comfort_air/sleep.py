@@ -17,6 +17,7 @@ CHANNELS = {
     "temp": ("Air temperature", "Температура воздуха", "Temperatura powietrza"),
     "rh": ("Relative humidity", "Относительная влажность", "Wilgotność względna"),
 }
+PLATFORMS = ("esphome", "zeref_comfort_air")
 RADAR = ("Zeref Occupancy ratio",)
 PRESENCE = ("Presence", "Присутствие человека", "Obecność osoby")
 SUFFIX = {
@@ -38,7 +39,7 @@ RENAMES = "zeref_comfort_air.sleep_aliases"
 
 def station(registry, device_id):
     return device_id and any(
-        item.platform == "esphome" and item.device_id == device_id
+        item.platform in PLATFORMS and item.device_id == device_id
         and item.original_name in ("Zeref UI language", "Язык панели", "Język panelu")
         for item in registry.entities.values()
     )
@@ -57,7 +58,7 @@ def remember(registry, aliases, data):
                 record["ids"].remove(eid)
                 changed = True
     row = registry.async_get(eid)
-    if (not old or not row or row.platform != "esphome"
+    if (not old or not row or row.platform not in PLATFORMS
             or not any(row.original_name in names for names in CHANNELS.values())
             or not station(registry, row.device_id)):
         return changed
@@ -104,11 +105,11 @@ def sensor_id(uid):
 
 
 def resolve(registry, devices, requested, can_read, aliases=None):
-    """Match live IDs and retired ESPHome entities with the same device identity."""
+    """Match both transports and retired channels with the same device identity."""
     device_id = None
     for key, eid in requested.items():
         row = registry.async_get(eid)
-        if (not row or not eid.startswith("sensor.") or row.platform != "esphome"
+        if (not row or not eid.startswith("sensor.") or row.platform not in PLATFORMS
                 or row.original_name not in CHANNELS[key] or not row.device_id
                 or row.disabled_by or not can_read(eid)):
             return None
@@ -136,7 +137,7 @@ def resolve(registry, devices, requested, can_read, aliases=None):
     signals = {"ratio": [], "binary": []}
     for row in registry.entities.values():
         eid = row.entity_id
-        if row.device_id != device_id or row.platform != "esphome" or not can_read(eid):
+        if row.device_id != device_id or row.platform not in PLATFORMS or not can_read(eid):
             continue
         if eid.startswith("sensor."):
             if row.original_name in RADAR and not row.disabled_by:
@@ -148,7 +149,7 @@ def resolve(registry, devices, requested, can_read, aliases=None):
             signals["binary"].append(eid)
     for row in registry.deleted_entities.values():
         eid = row.entity_id
-        if (row.platform != "esphome" or not eid.startswith("sensor.")
+        if (row.platform not in PLATFORMS or not eid.startswith("sensor.")
                 or registry.async_get(eid) or not can_read(eid)):
             continue
         # A retired registry entry no longer carries original_name or device_id.

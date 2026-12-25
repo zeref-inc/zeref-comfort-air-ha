@@ -1,3 +1,9 @@
+## Zeref Comfort Air 0.8.0 · Zeref API v1
+
+- RU · Одна панель для ESPHome и Zeref API. Добавлены привязка по MAC, смена адреса, подтверждаемый перенос сущностей с сохранением связей Recorder и прямое чтение Thermal Test. Поддержан прежний пароль панели ESPHome. До подтверждения пробной прошивки HA только читает данные станции. Перед переносом видно, сколько сущностей из общего числа сопоставлено с API. Сохранены классы датчиков и правила накопления статистики ESPHome.
+- PL · Wspólny panel ESPHome i Zeref API. Dodano powiązanie z adresem MAC, zmianę adresu IP, potwierdzane przeniesienie encji z zachowaniem historii Recorder oraz bezpośredni odczyt Thermal Test. Można użyć dotychczasowego hasła do panelu ESPHome. Do czasu zatwierdzenia wersji próbnej HA tylko odczytuje dane stacji. Przed przeniesieniem widać liczbę dopasowań i wszystkich encji. Zachowano klasy czujników i zasady gromadzenia statystyk ESPHome.
+- EN · One panel for ESPHome and Zeref API. Adds MAC-based pairing, address changes, confirmed entity transfer preserving Recorder links and direct Thermal Test reads. HA accepts the previous ESPHome panel password and only reads the station until the owner confirms the trial firmware. The confirmation shows matched and total entity counts. Sensor classes and statistics settings match ESPHome.
+
 ## Zeref Comfort Air 0.7.0 · Zeref Setup
 
 - RU · Администратор может повторно открыть Zeref Setup в разделе «Устройство → Система». Станция принимает часовой пояс HA. Режим эксперта открывает калибровки и диагностику. Zeref Sleep объединяет проветривания за 15 и 30 минут и показывает правки из журнала станции. Исправлено повторное обновление отчёта Zeref Thermal Test.

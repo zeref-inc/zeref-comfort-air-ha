@@ -1,4 +1,4 @@
-"""One transient ESPHome request, scoped to the current station and run."""
+"""Route a request to one ESPHome or native station and its current run."""
 import re
 
 from homeassistant.helpers import entity_registry as er
@@ -12,7 +12,7 @@ REQUEST = "zeref_comfort_air.thermal_request"
 
 def validate_request(registry, states, device, entity, command):
     row = registry.async_get(entity)
-    if (not device or not row or row.device_id != device or row.platform != "esphome"
+    if (not device or not row or row.device_id != device or row.platform not in ("esphome", "zeref_comfort_air")
             or row.original_name != "Zeref Thermal status" or not entity.startswith("sensor.")):
         return False
     state = states.get(entity)
@@ -22,12 +22,12 @@ def validate_request(registry, states, device, entity, command):
     if len(fields) != 11 or not re.fullmatch(r"[1-9][0-9]{0,9}", fields[0]):
         return False
     run = fields[0]
-    # Every station subscribes to REQUEST. Refuse ambiguous addressing.
+    # Only ESPHome stations subscribe to REQUEST. Native commands use a paired address.
     for other in states.async_all("sensor"):
         if other.entity_id == entity or not other.state.startswith(run + ","):
             continue
         entry = registry.async_get(other.entity_id)
-        if entry and entry.platform == "esphome" and entry.original_name == row.original_name:
+        if row.platform == "esphome" and entry and entry.platform == "esphome" and entry.original_name == row.original_name:
             return False
     if command in ("stop-" + run, "read-" + run):
         return True
@@ -50,6 +50,23 @@ async def thermal(hass, connection, msg):
     command = msg["command"]
     if not validate_request(er.async_get(hass), hass.states, msg["device"], msg["entity"], command):
         connection.send_error(msg["id"], "invalid", "Station or test state changed")
+        return
+    row = er.async_get(hass).async_get(msg["entity"])
+    if row.platform == "zeref_comfort_air":
+        from .api import ApiError
+        from .control import KEY
+
+        engine = hass.data.get(KEY)
+        station = engine.stations.get(row.config_subentry_id) if engine and not engine.closed else None
+        if not station:
+            connection.send_error(msg["id"], "unavailable", "Station unavailable")
+            return
+        try:
+            result = await station.thermal(command)
+        except ApiError:
+            connection.send_error(msg["id"], "unavailable", "Station rejected request")
+            return
+        connection.send_result(msg["id"], result)
         return
     # No writable button or text entity exposed through general HA services.
     hass.states.async_set(REQUEST, command, force_update=True)

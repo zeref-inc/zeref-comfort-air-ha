@@ -24,7 +24,17 @@
 
 [System · firmware 0.9.3](system.png) · [0.2.4](CHANGELOG.md)
 
-Zeref Comfort Air is an ESPHome room monitor. The panel combines CO₂, particulate matter, VOC, NOx, temperature, humidity and presence readings. See the factor limiting the Zeref score, compare 24-hour particle levels, and adjust the LED ring, automatic lamp, quiet hours and radar. Select another device without leaving the panel. Russian, Polish and English are available. The language setting is shared with the device web interface.
+Zeref Comfort Air supports ESPHome and Zeref API v1 stations. The panel combines CO₂, particulate matter, VOC, NOx, temperature, humidity and presence readings. See the factor limiting the Zeref score, compare 24-hour particle levels, and adjust the LED ring, automatic lamp, quiet hours and radar. Select another device without leaving the panel. Russian, Polish and English are available. The language setting is shared with the device web interface.
+
+### Zeref API v1 in 0.8.0
+
+Upgrading the panel keeps ESPHome 0.13.1 working and does not move entities automatically. No reflash is required. Zeref API v1 also supports the ESP-IDF prerelease 0.14.0-rc.2. Some ESPHome functions, including OTA and radar calibration controls, are unavailable through this API.
+
+1. For a transfer, back up HA first. Check that the owner has kept the new firmware in the station panel. During a trial HA only reads the station. Disable only this station’s ESPHome entry and keep it in HA.
+2. Under Zeref Comfort Air, add a **Zeref API station**. Enter its private IPv4 address and current panel password exactly, including spaces. The previous ESPHome panel password works if the station retained it. Use a trusted LAN. HTTP Basic sends credentials without TLS.
+3. Check the full MAC, total entity count and number of matches before confirming. Unmatched entities stay registered without live states. Recorder keeps the existing history under the same IDs. The integration does not import the station archive or fill gaps.
+
+Keep both entries after transfer. Removing the station can delete its entities. Restore the HA backup to undo the transfer. Reconfigure the station to change its IP or password.
 
 ### Zeref Setup and time zone
 
@@ -62,7 +72,7 @@ With firmware 0.10.1, select **Light & sound → Thermal Test**. An administrato
 
 ### Install with Marketplace
 
-Use an administrator account on Home Assistant 2026.12.2 or later. Pair each device through **ESPHome**. The panel uses those entities. Keep the device language selector enabled.
+Use an administrator account on Home Assistant 2026.12.2 or later. For firmware 0.13.1 keep the existing **ESPHome** entry. Keep the device language selector enabled.
 
 1. Open **Settings → Marketplace → Add from link**. Connect GitHub if prompted.
 2. Paste `https://github.com/zeref-inc/zeref-comfort-air-ha`. Choose **Integration** if asked, then **Add**.
@@ -77,6 +87,16 @@ Already installed through Marketplace? Go to **Settings → Updates**, update th
 [Система · прошивка 0.9.3](system.png) · [0.2.4](CHANGELOG.md)
 
 Zeref Comfort Air измеряет CO₂, концентрацию частиц, VOC, NOx, температуру и влажность, определяет присутствие. Панель показывает, что влияет на индекс воздуха, и сводку за сутки. Можно настроить кольцо, светильник, расписание тишины и радар. Одна панель обслуживает несколько датчиков. Выбор языка синхронизируется с веб-интерфейсом устройства.
+
+### Zeref API v1 в 0.8.0
+
+После обновления панели ESPHome 0.13.1 продолжает работать. Перепрошивка не требуется, автоматического переноса сущностей нет. Zeref API v1 также поддерживает предварительную версию ESP-IDF 0.14.0-rc.2. Часть функций ESPHome, включая управление OTA и калибровкой радара, через этот API недоступна.
+
+1. Перед переносом создайте резервную копию HA. Убедитесь, что владелец подтвердил прошивку в панели станции. В пробном режиме HA только читает данные. Отключите только запись ESPHome этой станции и оставьте её в HA.
+2. В интеграции Zeref Comfort Air добавьте **Станцию Zeref API**. Введите локальный IPv4 и действующий пароль панели с учётом пробелов. Если станция сохранила прежний пароль панели ESPHome, он подойдёт. Используйте доверенную сеть. HTTP Basic передаёт данные без TLS.
+3. Перед подтверждением сверьте полный MAC, общее число сущностей и число совпадений. Сущности без соответствия останутся в реестре без новых показаний. История Recorder сохранится под прежними идентификаторами. Интеграция не импортирует архив станции и не заполняет пропуски.
+
+Сохраните обе записи после переноса. При удалении станции можно потерять её сущности. Для отмены переноса восстановите резервную копию HA. Для смены адреса или пароля откройте повторную настройку станции.
 
 ### Zeref Setup и часовой пояс
 
@@ -114,7 +134,7 @@ Zeref Comfort Air измеряет CO₂, концентрацию частиц,
 
 ### Установка через Marketplace
 
-Нужны права администратора и Home Assistant от 2026.12.2. Подключите каждый датчик через **ESPHome**. Оставьте включённой сущность выбора языка.
+Нужны права администратора и Home Assistant от 2026.12.2. Для прошивки 0.13.1 сохраните существующее подключение **ESPHome**. Оставьте включённой сущность выбора языка.
 
 1. Откройте **Настройки → Marketplace → Добавить по ссылке**. При запросе подключите GitHub.
 2. Вставьте `https://github.com/zeref-inc/zeref-comfort-air-ha`. При необходимости выберите тип **Интеграция**. Нажмите **Добавить**.
@@ -129,6 +149,16 @@ Zeref Comfort Air измеряет CO₂, концентрацию частиц,
 [System · oprogramowanie 0.9.3](system.png) · [0.2.4](CHANGELOG.md)
 
 Zeref Comfort Air mierzy CO₂, stężenie pyłów, VOC, NOx, temperaturę i wilgotność oraz wykrywa obecność. Panel pokazuje, co wpływa na wynik jakości powietrza, oraz podsumowanie z ostatniej doby. Możesz sterować pierścieniem LED, lampką, trybem nocnym i radarem. Jeden panel obsługuje wiele urządzeń. Wybór języka jest wspólny dla panelu i strony urządzenia.
+
+### Zeref API v1 w 0.8.0
+
+Po aktualizacji panelu ESPHome 0.13.1 nadal działa. Nie trzeba zmieniać oprogramowania stacji. Encje nie są przenoszone automatycznie. Zeref API v1 obsługuje również wersję testową ESP-IDF 0.14.0-rc.2. Niektóre funkcje ESPHome, w tym sterowanie OTA i kalibracją radaru, są niedostępne przez ten interfejs.
+
+1. Przed przeniesieniem wykonaj kopię zapasową HA. Sprawdź, czy właściciel zatwierdził oprogramowanie w panelu stacji. W trybie próbnym HA tylko odczytuje dane. Wyłącz wyłącznie wpis ESPHome tej stacji i zachowaj go w HA.
+2. W integracji Zeref Comfort Air dodaj **Stację Zeref API**. Podaj prywatny adres IPv4 i aktualne hasło do panelu stacji ze wszystkimi spacjami. Jeśli stacja zachowała poprzednie hasło do panelu ESPHome, możesz go użyć. Korzystaj z zaufanej sieci. HTTP Basic przesyła dane bez TLS.
+3. Przed zatwierdzeniem sprawdź pełny adres MAC, liczbę wszystkich encji i liczbę dopasowań. Niedopasowane encje pozostaną w rejestrze bez nowych odczytów. Recorder zachowa historię pod tymi samymi identyfikatorami. Integracja nie importuje archiwum stacji ani nie uzupełnia luk.
+
+Po przeniesieniu zachowaj oba wpisy. Usunięcie stacji może usunąć jej encje. Aby cofnąć przeniesienie, przywróć kopię HA. Aby zmienić adres lub hasło, otwórz ponowną konfigurację stacji.
 
 ### Zeref Setup i strefa czasowa
 
@@ -166,7 +196,7 @@ Z oprogramowaniem 0.10.1 wybierz **Światło i dźwięk → Test nagrzewania**. 
 
 ### Instalacja przez Marketplace
 
-Wymagane jest konto administratora i Home Assistant od wersji 2026.12.2. Dodaj każde urządzenie przez **ESPHome**. Pozostaw włączoną encję wyboru języka.
+Wymagane jest konto administratora i Home Assistant od wersji 2026.12.2. Dla oprogramowania 0.13.1 zachowaj dotychczasowe połączenie **ESPHome**. Pozostaw włączoną encję wyboru języka.
 
 1. Otwórz **Ustawienia → Marketplace → Dodaj z linku**. W razie potrzeby połącz konto GitHub.
 2. Wklej `https://github.com/zeref-inc/zeref-comfort-air-ha`. Jeśli pojawi się pytanie o typ, wybierz **Integracja** i kliknij **Dodaj**.

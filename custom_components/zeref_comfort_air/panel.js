@@ -296,7 +296,7 @@ function nameUI(root,make,t,io){
  return update
 }
 // End panel preferences
-function navigation99(main,make,i,page,go,expert){
+function navigation99(main,make,i,page,go,expert,native=false){
  const sections=[
   [['Воздух','Powietrze','Air'],[0,1,10,11]],
   [['Свет и звук','Światło i dźwięk','Light & sound'],[2,3,4,14]],
@@ -310,7 +310,7 @@ function navigation99(main,make,i,page,go,expert){
   b.dataset.page=target;b.setAttribute('aria-pressed',String(active));b.onclick=()=>go(target)
  }
  for(const [titles,pages] of sections){
-  const ids=pages.filter(id=>expert||!expertPages.includes(id))
+  const ids=pages.filter(id=>(expert||!expertPages.includes(id))&&(!native||id!==6))
   const active=ids.includes(page)
   tab(top,titles[i],ids[0],active)
   const opt=make(menu,'optgroup');opt.label=titles[i]
@@ -2128,7 +2128,7 @@ class Zeref extends HTMLElement{
   const langs=Object.keys(states).filter(k=>k.startsWith('select.')&&languages.every(l=>states[k].attributes.options?.includes(l))&&
    (this.cfg.language_entity===k||labels['Zeref UI language'].some(n=>[reg[k]?.original_name,states[k].attributes.friendly_name].some(x=>x?.endsWith(n)))));
   const lang=this.cfg.language_entity||(langs.length===1?langs[0]:null);
-  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.7.0 · Проверь подключение ESPHome и language_entity / Sprawdź połączenie / Check connection';return false}
+  if(!lang||!states[lang]||!device(lang)){this.shadowRoot.textContent=langs.length>1?'Укажи language_entity в YAML / Ustaw language_entity / Set language_entity':'Zeref HA 0.8.0 · Проверь подключение и language_entity / Sprawdź połączenie / Check connection';return false}
   const map={'Zeref UI language':lang}, ids=Object.keys(states).filter(k=>device(k)===device(lang));
   for(const [name,names] of Object.entries(labels)){
    const dom=rows.find(x=>x[4]===name)?.[1]||'sensor';
@@ -2137,14 +2137,14 @@ class Zeref extends HTMLElement{
    if(found)map[name]=found;
   }
   map['Zeref UI language']=lang;
-  const system=['sensor/Zeref Occupancy ratio','update/Zeref Firmware','button/Zeref Check firmware','switch/Zeref Auto install','button/Zeref OTA cancel','time/Zeref OTA begin','time/Zeref OTA end']
+  const system=['sensor/Zeref Occupancy ratio','sensor/Zeref WiFi switch','update/Zeref Firmware','button/Zeref Check firmware','switch/Zeref Auto install','button/Zeref OTA cancel','time/Zeref OTA begin','time/Zeref OTA end']
   for(const name of ['last check','next check','release notes','countdown','history','hardware','esphome','uptime','ip','mac','size','pm backup','status'])system.push('sensor/Zeref OTA '+name)
   system.push(...roomKeys,airingKey,modeKey,zoneKey,clockKey,nameKey)
   system.push('sensor/Zeref Thermal status','sensor/Zeref Thermal series')
   system.push('button/Zeref Service probe','button/Zeref Service reset WiFi',...['health','boot','rollback','resets','action','events'].map(k=>'sensor/Zeref Service '+k))
   for(const key of system){
    const [domain,name]=key.split('/')
-   const matches=ids.filter(id=>id.startsWith(domain+'.')&&(!reg[id]?.platform||reg[id].platform==='esphome'))
+   const matches=ids.filter(id=>id.startsWith(domain+'.')&&(!reg[id]?.platform||['esphome','zeref_comfort_air'].includes(reg[id].platform)))
    const id=matches.find(id=>reg[id]?.original_name===name)||matches.find(id=>{const n=states[id].attributes.friendly_name;return n===name||n?.endsWith(' '+name)})
    if(id)map[key]=id
   }
@@ -2191,8 +2191,9 @@ class Zeref extends HTMLElement{
   const zone=this.zone||'Europe/Warsaw'
   // Older stations have no mode selector. Keep all their existing controls.
   const expert=!modeId||mode==='Expert'
-  if(!expert&&expertPages.includes(this.tab))this.tab=9
-  const key=i+'-'+this.tab+'-'+lang+'-'+!!h.user?.is_admin+'-'+mode+
+  const native=this.registry.some(r=>r.entity_id===lang&&r.platform==='zeref_comfort_air')
+  if((!expert&&expertPages.includes(this.tab))||(native&&this.tab===6))this.tab=9
+  const key=native+'-'+i+'-'+this.tab+'-'+lang+'-'+!!h.user?.is_admin+'-'+mode+
    ([9,10,11,12].includes(this.tab)||this.tab===0&&mode==='Setup'?zone:'')+
    (this.tab===9||this.tab===0&&mode==='Setup'?manual+'|'+clockState:'');
   if(this.key!==key){
@@ -2313,19 +2314,26 @@ l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
     note.textContent=grid.hidden?(reading==='—'?t('Нет данных для сводки','Brak danych do podsumowania','No summary data'):reading):''
     facts.forEach((v,j)=>v.textContent=parts[j]||'—')
    })
-   navigation99(main,add,i,this.tab,j=>{this.tab=j;this.draw()},expert)
+   navigation99(main,add,i,this.tab,j=>{this.tab=j;this.draw()},expert,native)
    if(this.tab!==13)add(main,'div',hints[this.tab][i],'hint')
    const device=this.registry.find(r=>r.entity_id===lang)?.device_id
    const station=h.devices?.[device]
    const statusId=m['sensor/Zeref Thermal status']
    const compact=this.tab!==14
    const stationName=station?.name_by_user||station?.name||'Zeref'
+   let nativeSeries
    const thermal={
     station:compact?(stationURL(station)?.hostname||stationName):stationName+' · '+lang,
     admin:()=>!!this.h.user?.is_admin,live:()=>!!statusId&&this.h.states[lang]?.state!=='unavailable',
-    status:()=>this.h.states[statusId]?.state,series:()=>this.h.states[m['sensor/Zeref Thermal series']]?.state,
+    status:()=>this.h.states[statusId]?.state,series:()=>nativeSeries??this.h.states[m['sensor/Zeref Thermal series']]?.state,
     values:()=>[10,11,13].map(k=>val(this.h.states[m[rows[k][4]]],rows[k][4])),
-    send:command=>this.h.callWS({type:'zeref_comfort_air/thermal',entity:statusId,device,command}),
+    send:async command=>{
+     const reply=await this.h.callWS({type:'zeref_comfort_air/thermal',entity:statusId,device,command})
+     if(native&&command.startsWith('read-')&&typeof reply?.series==='string'&&this.map===m){
+      nativeSeries=reply.series
+      try{paintThermal()}finally{nativeSeries=undefined}
+     }
+    },
     refs:this.tab===14?this.thermalReferences(device):[],
     reference:async(id,epoch)=>{
      const from=new Date((epoch-300)*1000).toISOString()
@@ -2421,7 +2429,42 @@ l140 0 0 175 0 175 -117 -1 c-85 0 -134 -5 -174 -18z"/>
    }
    if(this.tab===12)climate98(this,area,add,t,m,zone)
    if(this.tab===13)home98(this,area,add,t)
-   if(this.tab===9){
+   if(this.tab===9&&native){
+    const api=add(main,'ha-card','','mode130 native080')
+    add(api,'h3',['Zeref API v1','ESP-IDF',station?.sw_version].filter(Boolean).join(' · '))
+    add(api,'p',t('Настройки и резервные копии доступны в панели станции. OTA и запись порогов радара отключены.',
+     'Ustawienia i kopie zapasowe są w panelu stacji. OTA i zapis progów radaru są wyłączone.',
+     'Settings and backups are in the station panel. OTA and radar threshold writes are disabled.'))
+    const url=stationURL(station)
+    if(url&&h.user?.is_admin){
+     const link=add(api,'a',t('Панель станции','Panel stacji','Station panel'))
+     link.href=url.origin;link.target='_blank';link.rel='noopener noreferrer'
+    }
+    const sdk=add(api,'p')
+    this.updates.push(()=>sdk.textContent=['hardware','esphome','ip','mac'].map(s=>
+     this.h.states[m['sensor/Zeref OTA '+s]]?.state).filter(Boolean).join(' · '))
+    const probe=m['button/Zeref Service probe']
+    const network=add(api,'p')
+    this.updates.push(()=>{
+     const state=this.h.states[m['sensor/Zeref WiFi switch']]?.state
+     network.hidden=!state||['unknown','unavailable','idle'].includes(state)
+     const phase=state?.split('|')[0]
+     const labels={
+      joining:t('Подключение','Łączenie','Connecting'),
+      queued:t('Ожидание','Oczekiwanie','Waiting'),
+      confirm:t('Подтвердите смену сети в панели станции','Potwierdź zmianę sieci w panelu stacji','Confirm network change on the station'),
+      saved:t('Сеть сохранена','Sieć zapisana','Network saved'),
+      reverted:t('Возврат к прежней сети','Powrót do poprzedniej sieci','Previous network restored')
+     }
+     network.textContent='Wi-Fi · '+(labels[phase]||t('Проверьте сеть','Sprawdź sieć','Check network'))
+    })
+    if(expert&&probe&&h.user?.is_admin){
+     const b=add(api,'button',t('Проверить датчики','Sprawdź czujniki','Probe sensors'))
+     b.onclick=()=>svc(probe,'press')
+     this.updates.push(()=>b.disabled=this.h.states[probe]?.state==='unavailable')
+    }
+   }
+   if(this.tab===9&&!native){
  const make=add,page=9,lang=i,admin=()=>!!this.h.user?.is_admin
  const entity=k=>this.h.states[m[k]]
  const can=k=>!!entity(k)&&entity(k).state!=='unavailable'
@@ -2764,7 +2807,7 @@ function paintFirmware(){
     const extra=[[],[],['LED ring enabled','Illuminance','LED ring status','Quiet night status'],['Illuminance'],[],[],[],[],['Radar minimal output']];
     if(g!==this.tab&&!extra[this.tab]?.includes(k))continue;
     const idx=rows.findIndex(r=>r[4]===k)
-    if(!expert&&expertRows.includes(idx))continue
+    if((!expert&&expertRows.includes(idx))||(native&&((idx>=45&&idx<=53)||(idx>=59&&idx<=65))))continue
     const id=m[k],title=labels[k][i],row=add(getCard(idx),'div','','row');icon(row,icons[idx]||groupIcons[g]);add(row,'span',title);
     if(!id){add(row,'small',t('Нет в HA','Brak w HA','Missing in HA'));missing++;continue}
     const s=h.states[id];let el,update=()=>{};
@@ -2785,7 +2828,7 @@ function paintFirmware(){
     }
     el.ariaLabel=title;this.updates.push(()=>{const a=this.h.states[id];el.disabled=(['button','switch','select','time','number'].includes(d)&&!this.h.user?.is_admin&&[51,52,53,63,64,65].includes(rows.findIndex(r=>r[4]===k)))||!a||a.state==='unavailable'||this.h.states[lang]?.state==='unavailable';if(a)update(a)})
    }
-   add(main,'footer','Zeref HA 0.7.0  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:'ESPHome'),'hint')
+   add(main,'footer','Zeref HA 0.8.0  ·  '+(missing?t('Недоступно','Niedostępne','Missing')+' '+missing:native?'Zeref API v1':'ESPHome'),'hint')
   }
   this.updates.forEach(fn=>fn())
  }
@@ -2884,7 +2927,7 @@ class Panel extends HTMLElement {
   const withArea=(name,area)=>area&&!name.endsWith('('+area+')')?name+' ('+area+')':name
   for(const r of this.reg){
    const id=r.entity_id,s=h.states[id]
-   if(!r.device_id||r.platform!=='esphome'||!id.startsWith('select.')||!s)continue
+   if(!r.device_id||!['esphome','zeref_comfort_air'].includes(r.platform)||!id.startsWith('select.')||!s)continue
    if(!labels['Zeref UI language'].some(n=>r.original_name===n||s.attributes.friendly_name?.endsWith(n)))continue
    const dev=h.devices?.[r.device_id]
    const name=dev?.name_by_user||dev?.name||s.attributes.friendly_name||id
@@ -2913,7 +2956,7 @@ class Panel extends HTMLElement {
    }
    }
   }
-  this.msg.textContent=['Подключи Zeref через ESPHome и включи сущность «Язык панели». Затем нажми ↻.','Dodaj Zeref przez ESPHome, włącz „Język panelu” i naciśnij ↻.','Connect Zeref via ESPHome, enable the Zeref UI language entity and press ↻.'][i]
+  this.msg.textContent=['В настройках интеграции Zeref Comfort Air добавьте станцию Zeref API или подключите её через ESPHome. Включите «Язык панели» и нажмите ↻.','W ustawieniach Zeref Comfort Air dodaj stację Zeref API lub połącz ją przez ESPHome. Włącz „Język panelu” i naciśnij ↻.','Add a Zeref API station in Zeref Comfort Air settings or pair via ESPHome. Enable Zeref UI language and press ↻.'][i]
   this.device.hidden=!this.card
   if(this.card){
    const rec=this.reg.find(x=>x.entity_id===this.selectedEntity)
